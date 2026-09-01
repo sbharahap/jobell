@@ -1,0 +1,26 @@
+Senior Backend Engineer
+Northwind Labs
+
+Remote
+
+About the role
+We are a distributed team of 40 people across 14 countries. You will own our
+payments service end to end, working in Python and PostgreSQL, and help us move
+from a monolith to services.
+
+What you will do
+- Design and ship backend services in Python
+- Own SQL schema design and query performance
+- Partner with product on API contracts
+
+Requirements
+- 5+ years building backend systems
+- Strong Python and PostgreSQL
+- Experience with Docker and CI pipelines
+
+Compensation
+$120,000 - $160,000 USD depending on experience
+
+One more thing
+Candidates must be authorized to work in the United States. We are unable to
+provide visa sponsorship at this time.

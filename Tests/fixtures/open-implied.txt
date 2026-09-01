@@ -1,0 +1,20 @@
+Machine Learning Engineer
+Cobalt Systems
+
+Remote
+
+We are fully distributed. Our 60 people are spread across 22 countries and we have
+never had an office. We work with people wherever they are, through local contractor
+agreements or an employer of record where that is simpler.
+
+What you will do
+- Train and ship recommendation models
+- Own feature pipelines in Python and Spark
+- Work with product to define offline and online metrics
+
+Requirements
+- Strong Python
+- Experience training models in PyTorch or TensorFlow
+- Comfortable owning a service in production
+
+We pay the same rate for the same role regardless of where you live.

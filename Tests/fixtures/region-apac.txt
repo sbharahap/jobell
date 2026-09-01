@@ -1,0 +1,15 @@
+Backend Engineer (Remote - APAC)
+Kirana Tech
+
+We are hiring across the APAC region. Our engineering team sits in Singapore,
+Jakarta, Manila and Sydney, and we want the next hire in a nearby timezone.
+
+Responsibilities
+- Build and maintain Go services
+- Improve our Kafka event pipeline
+- Take part in an on-call rotation with the APAC team
+
+Requirements
+- 4+ years backend experience
+- Go or Java
+- Working hours overlapping GMT+7 to GMT+10

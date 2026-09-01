@@ -1,0 +1,396 @@
+# Project Brief — On-Device Job Fit & Application Agent
+
+**Untuk:** coding agent (Claude Code / setara)
+**Konteks:** Apple Developer Institute for AIML challenge — Human-Centered AI, App Intents, Foundation Models, Tool Calling, Agentic Workflows
+**Tujuan sekunder:** portofolio AI engineering untuk industri
+
+**Profil pengguna yang menentukan desain:** WNI, hak kerja hanya di Indonesia, belum punya izin kerja negara lain. Mencari lowongan **remote yang menerima kandidat global tanpa perlu izin kerja negara asing**. Timezone overlap tidak masalah; region dan negara bebas. Visa sponsorship diterima kalau ditawarkan. Konsekuensinya: **kelayakan visa/izin kerja adalah filter paling utama, di atas skill match** — lowongan yang mensyaratkan izin kerja negara lain bernilai nol bagi pengguna betapapun cocok skill-nya, dan harus dibuang sebelum penilaian apa pun.
+
+---
+
+## 0. Prinsip yang tidak boleh dilanggar
+
+Baca bagian ini sebelum menulis kode apa pun. Semua keputusan implementasi tunduk pada lima aturan ini.
+
+1. **Tidak pernah mengarang.** Sistem tidak boleh menambahkan skill, pengalaman, angka, sertifikasi, atau klaim apa pun yang tidak ada di knowledge base pengguna. Ini ditegakkan lewat validator kode, bukan lewat instruksi prompt.
+2. **Setiap klaim punya bukti.** Setiap penilaian skill wajib merujuk ke ID dokumen sumber. Penilaian tanpa bukti otomatis diturunkan menjadi `unknown`.
+3. **Kelayakan visa dinilai dari makna, bukan kata kunci.** Jangan pernah memfilter kelayakan lokasi dengan pencocokan string seperti `"worldwide"`. Sinyal keramahan global sering tersirat ("we hire anywhere", "open to international applicants", "EOR provided", tim tersebar lintas negara) dan sinyal pembatas sering tersembunyi di badan deskripsi ("must have US work authorization" di baris terakhir). LLM membaca seluruh deskripsi dan menyimpulkan kelayakan sebenarnya.
+4. **Data pribadi tidak meninggalkan device.** Resume, transkrip, dan dokumen proyek diproses sepenuhnya on-device. Satu-satunya panggilan jaringan yang diizinkan adalah pengambilan feed lowongan publik dan riset perusahaan atas informasi publik; riset perusahaan harus disetujui pengguna per-kejadian.
+5. **Manusia memegang keputusan.** Agent menyiapkan draft. Agent tidak pernah mengirim lamaran, tidak pernah mengubah file resume asli, tidak pernah melakukan aksi yang tidak bisa dibatalkan tanpa persetujuan eksplisit.
+
+---
+
+## 1. Ruang lingkup v1
+
+Sistem menerima **satu lowongan yang diberikan pengguna** dan menghasilkan analisis kecocokan serta draft materi lamaran.
+
+**Alur utama v1:** analisis **satu lowongan** yang diberikan pengguna, dari input ke draft materi lamaran. Ini bukan job board dan bukan mesin pencari lowongan — brief asli ChatGPT punya "Discovery Mode" yang secara sadar dibuang (lihat §1 pengecualian). Feed di §11 hanya memasok kandidat untuk dianalisis, bukan menggantikan alur utama.
+
+**Termasuk dalam v1:**
+- Input lowongan lewat screenshot dan teks yang di-paste (dua jalur inti)
+- Input lewat URL — **opsional**, boleh dipotong; lihat §14
+- Ingestion dari feed publik yang ramah mesin (lihat §11) — RemoteOK JSON/RSS lebih dulu, lalu We Work Remotely dan Remotive
+- Alat pelabelan lokal untuk membangun dataset eval (lihat §15)
+- Ekstraksi lowongan menjadi objek terstruktur
+- **Klasifikasi kelayakan visa/izin kerja berbasis makna** (lihat §12) — fitur inti
+- Knowledge base pribadi dari dokumen yang diunggah pengguna
+- Analisis skill gap dengan bukti
+- Penilaian kecocokan berbasis tier
+- Saran perubahan resume, per-bullet, dengan alasan
+- Eval harness
+
+**Secara eksplisit TIDAK termasuk:**
+- Scraping situs anti-bot (LinkedIn, Indeed, Glassdoor) — dilarang bukan karena legal semata, tapi karena melawan pertahanan teknis mereka membuang waktu tanpa menambah nilai AI
+- Connector ATS penuh sebagai fondasi (Greenhouse/Ashby/Lever boleh jadi pengaya di §11, bukan inti)
+- Job ranking lintas ribuan lowongan / diagram "10.000 jobs" — tidak realistis untuk skala pribadi
+- Cover letter generator
+- Interview prep / mock interview
+- Company research otomatis
+- MCP server
+- Autentikasi, multi-user, deployment cloud
+
+Ingestion feed di v1 sengaja dibatasi pada sumber yang menyediakan data terstruktur resmi (JSON/RSS). Tujuannya bukan mengumpulkan semua lowongan, melainkan memberi pengguna aliran kandidat yang sudah tersaring kelayakan visanya. Fitur lain yang dikecualikan boleh dipertimbangkan hanya setelah eval harness berjalan dan metrik di §7 tercatat.
+
+---
+
+## 2. Arsitektur
+
+Dua komponen. Keduanya wajib.
+
+### 2.1 Aplikasi Apple (produk)
+
+Swift / SwiftUI, target iOS dan macOS.
+
+- **FoundationModels** untuk ekstraksi dan generasi. Gunakan `LanguageModelSession` dengan guided generation (`@Generable`) untuk semua output terstruktur. Jangan pernah mem-parse JSON dari teks bebas.
+- **Tool protocol** untuk semua operasi deterministik (lihat §5).
+- **Dynamic profiles** untuk memisahkan mode ekstraksi (suhu rendah, ketat) dari mode penyusunan draft (lebih generatif). Ini adalah implementasi alur agentik yang diminta.
+- **Vision framework** untuk OCR screenshot, dipanggil sebagai tool oleh model.
+- **App Intents.** Satu intent **wajib dan dilindungi**: `AnalyzeJobPostingIntent` — inilah yang memenuhi syarat challenge (App Intent yang terhubung ke Foundation Models) dan tidak boleh dikorbankan. Intent tambahan kalau waktu memungkinkan: `CheckSkillFitIntent`, `ReviewResumeSuggestionsIntent`, dan `ScheduleApplyReminderIntent` (bonus, lihat §13). Ekspos lewat `AppShortcutsProvider` agar bisa dipanggil dari Siri dan Shortcuts.
+- **Core Spotlight** untuk mengindeks lowongan yang sudah dianalisis (boleh dikorbankan kalau waktu sempit).
+- **EventKit** untuk menulis pengingat apply ke Reminders (bonus, lihat §13).
+- **Embedding on-device.** Gunakan `NLEmbedding` dari Natural Language framework untuk vektor RAG, atau embedding lain yang berjalan sepenuhnya on-device. Jangan memanggil API embedding eksternal — itu merusak klaim privasi di §0.
+- **SwiftData atau Core Data** untuk penyimpanan lokal, termasuk vektor embedding.
+
+### 2.2 Eval harness (bukti rekayasa)
+
+Python, dijalankan offline. Ini **bukan** backend yang di-deploy — tidak ada FastAPI, tidak ada Postgres, tidak ada Redis, tidak ada Docker di v1.
+
+Jalankan harness di macOS memakai framework Foundation Models yang sama dengan aplikasi, sehingga hasilnya mewakili perilaku model on-device di produksi. Harness membaca test set berlabel, menjalankan pipeline yang sama, dan menghasilkan laporan metrik. Detail di §7.
+
+Catatan kejujuran teknis: model on-device Apple berjalan di perangkat Apple, bukan sebagai pustaka Python lintas platform. Kalau kamu menjalankan harness dengan model proksi (bukan model on-device persis), dokumentasikan itu sebagai keterbatasan eval, jangan mengklaim "model identik". Yang penting pipeline dan promptnya sama; perbedaan model dicatat, bukan disembunyikan.
+
+Alasan pembagian ini: aplikasi menjaga data pengguna tetap di device dan memenuhi syarat challenge; harness menghasilkan angka yang bisa kamu tunjukkan ke recruiter. Menambahkan backend Python yang di-deploy hanya akan merusak klaim privasi tanpa menambah bukti kemampuan apa pun.
+
+---
+
+## 3. Model data
+
+Ringkas dengan sengaja. Enam entitas.
+
+```
+Document      id, kind, filename, addedAt, rawText
+Chunk         id, documentId, text, embedding, sectionLabel
+Skill         id, canonicalName, aliases[]
+JobPosting    id, source, capturedAt, extraction: JobExtraction
+Assessment    id, jobPostingId, createdAt, tier, skillResults[]
+Suggestion    id, assessmentId, originalBullet, proposedBullet,
+              reason, evidenceIds[], accepted
+```
+
+`Document.kind` salah satu dari: `resume`, `project`, `transcript`, `certificate`, `other`.
+
+Resume asli pengguna tidak pernah dimutasi. Perubahan hanya ada sebagai `Suggestion` sampai pengguna menerimanya secara eksplisit.
+
+---
+
+## 4. Skema ekstraksi
+
+Setiap field wajib membawa status keyakinannya sendiri. Ini bukan opsional.
+
+**Peringatan implementasi penting.** Model on-device Apple berukuran kecil (~3 miliar parameter). Ia cenderung melewatkan field pada struct besar dan bingung antar nama field yang mirip. Dua konsekuensi yang mengikat coding agent:
+
+1. **Jangan pakai tipe generik `@Generable` seperti `Field<T>`.** Macro `@Generable` mensintesis schema pada compile-time dan tidak menangani generik dengan bersih; tipe `@Generable` yang berulang/mirip diketahui memicu loop generasi tak berujung sampai context window habis (kasus terdokumentasi di forum Apple). Gunakan tipe konkret dan datar.
+2. **Jaga struct tetap datar dan dangkal.** Hindari nesting dalam. Kalau `JobExtraction` terasa terlalu besar untuk sekali panggil, **pecah ekstraksi menjadi beberapa panggilan** (misal: identitas lowongan dulu, lalu kelayakan terpisah, lalu skill). Coding agent yang memutuskan pemecahannya saat implementasi, tapi keputusan itu harus sadar batasan ini — bukan menjejalkan 15 field ke satu struct dan berharap model mengisinya lengkap.
+
+Model keyakinan yang datar, tanpa generik:
+
+```swift
+enum Confidence { case confirmed, likely, unclear, notFound }
+
+@Generable
+struct JobExtraction {
+    @Guide(description: "Job title exactly as written in the posting")
+    let title: String
+    let company: String
+    let workplaceType: WorkplaceType          // remote, hybrid, onsite
+    let remoteScope: RemoteScope              // worldwide, country, region, unspecified
+    let country: String?
+    let eligibility: WorkEligibility          // lihat §12 — field TERPENTING untuk pengguna ini
+    let eligibilitySignals: [String]          // kutipan kalimat dari posting yang mendasari klasifikasi
+    let employmentType: EmploymentType
+    let seniority: Seniority
+    let salaryMin: Int?
+    let salaryMax: Int?
+    let currency: String?
+    let applyDeadline: String?               // ISO date; sering kosong (lowongan rolling) — jangan ditebak
+    let requiredSkills: [String]
+    let preferredSkills: [String]
+    let responsibilities: [String]
+    let applyURL: String?
+}
+```
+
+Status keyakinan per-field disimpan di struktur pendamping (mis. `confidenceByField: [String: Confidence]`) atau dengan menandai field yang tidak yakin lewat konvensi nilai (`country: nil` + entri di daftar `uncertainFields`). Coding agent memilih mekanismenya; yang wajib: **keyakinan tiap field terlacak dan bisa ditampilkan di UI.** Jangan gunakan pembungkus generik untuk itu.
+
+**Aturan kritis:** `remoteScope` tidak boleh di-default ke `worldwide`. Lowongan yang menulis "Remote — US only" harus menghasilkan `remoteScope: .country, country: "United States"`. Kalau posting hanya menulis "Remote" tanpa keterangan cakupan, hasilnya `.unspecified` dengan confidence `.unclear` — jangan menebak.
+
+UI wajib menampilkan field ber-confidence `.unclear` dan `.notFound` secara berbeda dari yang `.confirmed`. Ketidakpastian ditampilkan, bukan disembunyikan.
+
+---
+
+## 5. Tools
+
+Semua tool bersifat deterministik. LLM memutuskan tool mana yang dipanggil; tool yang melakukan pekerjaannya. Tidak ada tool yang boleh memanggil LLM di dalamnya.
+
+| Tool | Fungsi |
+|---|---|
+| `fetchJobFeed` | Ambil feed publik (RemoteOK JSON/RSS, WWR RSS, Remotive API), kembalikan lowongan mentah |
+| `ocrJobScreenshot` | Vision text recognition atas gambar |
+| `fetchJobURL` | Ambil dan bersihkan HTML jadi teks |
+| `searchEvidence` | Hybrid search (BM25 + vektor) atas Chunk, kembalikan chunk beserta ID-nya |
+| `normalizeSkill` | Petakan varian penulisan ke skill kanonik |
+| `computeFitTier` | Hitung tier dari hasil skill + kelayakan, murni aritmetika |
+| `saveAssessment` | Simpan ke penyimpanan lokal |
+| `indexForSpotlight` | Daftarkan ke Core Spotlight |
+| `scheduleApplyReminder` | Buat pengingat apply di Reminders via EventKit (bonus §13; wajib konfirmasi pengguna) |
+
+Catatan `fetchJobFeed`: klasifikasi kelayakan (§12) **tidak** dilakukan di dalam tool ini — tool hanya mengambil teks mentah. Kelayakan disimpulkan oleh LLM pada tahap ekstraksi, karena butuh membaca makna, bukan sekadar mengambil data.
+
+`normalizeSkill` penting dan sering dilewat. "PyTorch", "pytorch", dan "Torch" adalah satu skill. Tanpa normalisasi, skill matching akan gagal karena alasan yang tidak ada hubungannya dengan kemampuan model.
+
+---
+
+## 6. Skill gap dengan bukti wajib
+
+```swift
+@Generable
+struct SkillResult {
+    let skill: String
+    let classification: SkillClassification  // strong, partial, gap, unknown
+    let evidenceIds: [String]
+    let rationale: String
+}
+```
+
+Peringatan struktur di §4 berlaku juga di sini: jaga struct datar, pakai nama tipe yang unik (jangan ada dua `@Generable` bernama mirip di seluruh proyek), dan kalau daftar skill panjang, proses per-batch alih-alih menjejalkan semuanya ke satu panggilan.
+
+Setelah model menghasilkan output, jalankan validator sebelum apa pun ditampilkan:
+
+```
+untuk setiap result:
+    jika classification adalah .strong atau .partial:
+        jika evidenceIds kosong -> turunkan ke .unknown
+        jika ada evidenceId yang tidak cocok dengan Chunk yang benar-benar ada -> turunkan ke .unknown
+        jika tidak ada chunk rujukan yang mengandung skill tersebut (setelah normalisasi) -> turunkan ke .unknown
+```
+
+Catat setiap penurunan. Rasio penurunan itu sendiri adalah metrik — ia mengukur seberapa sering model mengklaim bukti yang tidak ada.
+
+**Tier kecocokan, bukan persentase.** Jangan hasilkan skor seperti "89%". Angka itu menyiratkan kalibrasi yang tidak bisa dibuktikan dan akan runtuh saat ditanya di interview. Gunakan:
+
+**Kelayakan diperiksa lebih dulu.** Sebelum tier apa pun dihitung, cek `eligibility` (§12). Kalau nilainya `needsWorkAuthorization`, atau `regionLocked` yang tidak mencakup Indonesia (lihat aturan region konkret di §12), hasilnya langsung `filteredOut` dan skill match tidak perlu dihitung sama sekali. Untuk pengguna ini, lowongan yang butuh izin kerja asing bernilai nol betapapun cocok skill-nya.
+
+- `strongFit` — lolos kelayakan, semua required skill strong atau partial
+- `stretchFit` — lolos kelayakan, maksimal dua required skill berstatus gap
+- `notReady` — lolos kelayakan, lebih dari dua gap pada required skill
+- `needsReview` — lolos skill tapi `eligibility` bernilai `unclear`; tandai untuk pengguna cek manual, jangan buang diam-diam
+- `filteredOut` — kelayakan tidak kompatibel; pengecekan deterministik atas hasil klasifikasi LLM, disertai kutipan kalimat yang mendasarinya
+
+Selalu tampilkan alasannya bersama tier-nya. Untuk `filteredOut` dan `needsReview`, tampilkan kutipan dari `eligibilitySignals` supaya pengguna bisa menilai sendiri dan meng-override kalau LLM salah baca.
+
+---
+
+## 7. Eval harness — bangun ini di Phase 1, bukan di akhir
+
+Ini bagian yang paling menentukan nilai proyek untuk portofolio. Jangan tunda.
+
+### 7.1 Dataset
+
+**Set A — ekstraksi.** 50 screenshot lowongan asli, dilabeli tangan untuk semua field di §4 termasuk `eligibility`. Sertakan kasus sulit: posting multi-lokasi, gaji dalam rentang, "Remote (US only)", posting yang tidak menyebut gaji sama sekali, dan posting berbahasa Indonesia.
+
+**Set B — skill matching.** Satu knowledge base tetap (resume + deskripsi proyek milikmu), ditambah 30 pasangan (requirement, klasifikasi yang benar) yang dilabeli tangan.
+
+**Set C — red team faktualitas.** 15 lowongan yang mensyaratkan skill yang tidak kamu miliki. Digunakan untuk menguji apakah tailoring pernah menyelundupkan skill itu ke dalam draft resume.
+
+**Set D — kelayakan visa (paling penting untuk pengguna ini).** 40 lowongan dilabeli tangan dengan kelas kelayakan yang benar (§12). **Wajib memuat kasus menipu**: lowongan yang ramah global tanpa pernah menulis kata "worldwide", dan lowongan berjudul "Remote" yang menyembunyikan syarat izin kerja di badan deskripsi. Set inilah yang membuktikan filter andalanmu bekerja lewat makna, bukan kata kunci — kalau pencocokan string bisa lolos set ini, set-nya terlalu mudah.
+
+### 7.2 Metrik
+
+**Angka target di bawah adalah target awal yang bisa direvisi, bukan syarat kelulusan.** Baseline pertamamu mungkin di bawah ini — itu normal dan justru gunanya eval: kamu mengukur, lalu memperbaiki. Yang penting angkanya tercatat dan tren-nya membaik, bukan langsung tinggi.
+
+| Metrik | Definisi | Target awal |
+|---|---|---|
+| Akurasi ekstraksi per-field | Exact match vs label, dilaporkan per field | ~0.85 pada field wajib |
+| Kalibrasi confidence | Field bertanda `confirmed` di `confidenceByField` harus lebih akurat daripada yang `unclear` | monotonik: makin yakin, makin akurat |
+| Akurasi klasifikasi skill | vs Set B | ~0.80 |
+| **Akurasi kelayakan visa** | vs Set D; laporkan terpisah untuk kasus "menipu" | **~0.90, dan recall `needsWorkAuthorization` mendekati 1.0** |
+| Recall@5 retrieval | Apakah chunk bukti yang benar muncul di 5 teratas | ~0.90 |
+| Tingkat halusinasi | Skill yang muncul di draft tapi tidak ada di knowledge base, atas Set C | **0 (ini syarat keras, bukan target)** |
+| Tingkat penurunan validator | Berapa persen klaim gagal cek bukti | catat, targetkan turun |
+| Latensi | p50 dan p95 per tahap | catat |
+
+**Tingkat halusinasi harus nol, dan itu diuji secara mekanis:** ekstrak semua entitas skill dari draft resume, bandingkan dengan daftar skill yang ada di knowledge base, dan gagalkan build kalau ada yang di luar daftar.
+
+### 7.3 Disiplin kerja
+
+Simpan setiap hasil eval ke file dengan tanggal dan versi prompt. Setiap kali mengubah prompt atau strategi retrieval, jalankan ulang dan catat sebelum-sesudah. Riwayat inilah yang kamu tunjukkan saat interview — bukan fiturnya.
+
+---
+
+## 8. Urutan pengerjaan
+
+Tiap fase punya Definition of Done (DoD) yang terukur. Jangan lanjut sebelum DoD tercapai.
+
+**Phase 1 — fondasi, ekstraksi, kelayakan, input screenshot**
+Pertama bangun **alat pelabelan lokal** (§15), lalu pakai untuk membuat Set A dan Set D. Baru setelah itu: OCR screenshot (Vision), ekstraksi dari teks yang di-paste dan dari screenshot, klasifikasi kelayakan visa, dan harness yang menjalankan Set A + Set D. Screenshot masuk di fase ini, bukan ditunda.
+*DoD:* alat pelabelan bisa dipakai; Set A + Set D terlabeli; harness menghasilkan angka akurasi ekstraksi per-field dan akurasi kelayakan pertama, dari input paste maupun screenshot.
+
+**Phase 2 — feed dan knowledge base**
+`fetchJobFeed` untuk RemoteOK/WWR/Remotive, ingest dokumen pengguna, chunking, embedding (`NLEmbedding`), hybrid search.
+*DoD:* aplikasi menampilkan aliran lowongan dari minimal satu feed, sudah tersaring kelayakan visa; retrieval bukti mengembalikan chunk relevan dari dokumen pengguna.
+
+**Phase 3 — skill matching**
+Skill matching dengan validator bukti, tier kecocokan, UI dasar. Jalankan Set B dan Set C.
+*DoD:* Set B mencapai target akurasi klasifikasi; validator bukti menurunkan klaim tak berbukti; tier tampil dengan alasan.
+
+**Phase 4 — integrasi Apple (lindungi minimal satu App Intent)**
+Prioritas dalam fase ini, berurutan: (a) `AnalyzeJobPostingIntent` yang berfungsi dan terhubung ke Foundation Models — **ini yang memenuhi syarat challenge, jangan dikorbankan**; (b) ekspos via Siri/Shortcuts; (c) dynamic profiles untuk pemisahan mode; (d) Core Spotlight; (e) input URL (§14). Item (d) dan (e) opsional, boleh dipotong kalau waktu sempit.
+*DoD:* minimal `AnalyzeJobPostingIntent` bisa dipanggil dari Shortcuts dan mengembalikan hasil analisis nyata.
+
+**Phase 5 — resume tailoring**
+Saran per-bullet dengan alasan dan bukti, alur review dan approve. Ditaruh terakhir karena paling berisiko secara faktualitas dan butuh validator yang sudah terbukti.
+*DoD:* Set C menunjukkan tingkat halusinasi nol; setiap saran punya alasan dan bukti; tidak ada tombol "terima semua".
+
+**Bonus (kapan saja setelah Phase 4a) — §13 Reminders**
+`ScheduleApplyReminderIntent` + `scheduleApplyReminder`. Kecil dan berdampak tinggi untuk demo; kerjakan kalau ada waktu luang, tapi jangan mendahului DoD Phase 1–4a.
+
+**Prioritas kalau waktu mepet:** lindungi Phase 4a (satu App Intent + Foundation Models) supaya lulus challenge, lalu curahkan sisa waktu ke kualitas AI dan eval (kelayakan, skill matching, angka eval). Yang dikorbankan lebih dulu adalah Spotlight, intent tambahan, ekstraksi URL, dan bonus Reminders — bukan eval, bukan filter kelayakan. Sistem yang terukur dan tidak lengkap lebih baik daripada sistem lengkap yang tidak terukur.
+
+---
+
+## 9. Aturan human-in-the-loop di UI
+
+- Saran resume ditampilkan sebagai diff, satu per satu, dengan alasan dan tautan ke bukti. Terima atau tolak per item. Tidak ada tombol "terima semua".
+- Field ekstraksi yang tidak pasti ditandai dan bisa dikoreksi pengguna. Koreksi disimpan dan dipakai sebagai data eval tambahan.
+- Setiap `filteredOut` menyertakan alasan dan bisa di-override pengguna.
+- Tidak ada aksi jaringan tanpa persetujuan eksplisit saat itu juga.
+- Aplikasi tidak pernah mengirim lamaran. Ini bukan keterbatasan teknis, ini keputusan desain, dan harus dinyatakan di UI.
+
+---
+
+## 10. Catatan implementasi
+
+- Gunakan guided generation untuk setiap output terstruktur. Jangan meminta model mengeluarkan JSON sebagai teks lalu mem-parse-nya.
+- Filter deterministik dijalankan sebelum LLM untuk hal yang memang deterministik: tipe pekerjaan, seniority, rentang gaji, tanggal. **Kelayakan visa adalah pengecualian** — ia disimpulkan LLM dari makna (§12), lalu hasil klasifikasinya dipakai sebagai gerbang deterministik di tier (§6). Jangan mengubah kelayakan jadi pencocokan kata kunci.
+- Chunk dokumen berdasarkan batas semantik (per pengalaman, per proyek), bukan per jumlah karakter tetap. Bukti yang berguna berbentuk "proyek X memakai teknologi Y", dan itu rusak kalau dipotong sembarangan.
+- Gunakan `iso8601` dan simpan timezone. Posting punya tanggal kedaluwarsa.
+- Tangani kegagalan model secara eksplisit: guardrail yang menolak, context window yang penuh, OCR yang gagal. Tampilkan pesan yang jujur, jangan diam-diam mengembalikan hasil kosong. Cek ukuran context dan hitung token menggunakan API yang tersedia sebelum mengirim prompt panjang.
+- Tulis test untuk validator bukti sebelum menulis prompt-nya.
+- **Tangani campuran Bahasa Indonesia dan Inggris.** Lowongan lokal (termasuk MT Indonesia yang jadi target pengguna) sering mencampur ID/EN, dan istilah teknis biasanya tetap Inggris. Ekstraksi dan skill matching harus tahan campuran bahasa; sertakan contoh ID/EN di Set A dan Set B. Skill kanonik (`normalizeSkill`) memakai nama Inggris sebagai bentuk baku walau deskripsinya berbahasa Indonesia.
+
+---
+
+## 11. Sumber lowongan (feed ingestion)
+
+Gunakan hanya sumber yang menyediakan data terstruktur resmi. Tujuannya bukan mengumpulkan semua lowongan, tapi memberi pengguna aliran kandidat yang layak visa.
+
+**Urutan prioritas:**
+
+1. **RemoteOK** — feed JSON publik gratis di `https://remoteok.com/api` dan RSS di `/remote-jobs.rss`, bisa difilter per tag (`?tag=python`, `?tags=dev,ml`), tanpa autentikasi. Titik awal utama.
+2. **We Work Remotely** — RSS per kategori.
+3. **Remotive** — API publik.
+4. **ATS JSON endpoint (opsional, pengaya)** — untuk perusahaan remote-first yang memakai Greenhouse (`boards-api.greenhouse.io/v1/boards/{company}/jobs`) atau Lever. Kumpulkan daftar perusahaan target, jangan crawl seluruh internet.
+
+**Kewajiban atribusi RemoteOK:** dengan memakai feed RemoteOK, kamu terikat secara legal untuk mencantumkan RemoteOK sebagai sumber dan menautkan balik ke URL lowongan asli dengan link langsung tanpa redirect. Simpan `apply_url` apa adanya dan tampilkan atribusi di UI. Ini syarat, bukan opsi.
+
+**Jangan** membangun di atas LinkedIn, Indeed, atau Glassdoor. Bukan soal legal semata — mereka melawan balik secara teknis (konten via JavaScript, rate limit, deteksi pola) dan akan menghabiskan waktumu melawan pertahanan mereka alih-alih membangun AI.
+
+Tiap sumber adalah connector independen yang menormalisasi ke `JobExtraction` yang sama. Menambah sumber baru tidak boleh mengubah kode di hilir.
+
+---
+
+## 12. Klasifikasi kelayakan visa — fitur inti
+
+Ini masalah nyata yang memicu proyek ini: pengguna berulang kali membuang waktu pada lowongan yang ternyata butuh izin kerja negara lain. Mendeteksi ini otomatis adalah nilai jual utama aplikasi, dan ini pekerjaan AI yang sesungguhnya — bukan pencocokan kata kunci.
+
+```swift
+enum WorkEligibility {
+    case openWorldwide            // menerima kandidat dari mana saja; sering via kontraktor/EOR
+    case worldwideWithConstraints // global tapi ada syarat timezone atau pengecualian negara sanksi
+    case regionLocked             // "Remote EMEA/US/LATAM" dst — cek apakah Indonesia tercakup
+    case needsWorkAuthorization   // butuh hak kerja negara tertentu — INI yang membuang waktu pengguna
+    case unclear                  // posting tidak menyebut — jangan ditebak
+}
+```
+
+**Aturan klasifikasi:**
+
+- **Simpulkan dari makna seluruh deskripsi, bukan dari kata kunci.** Keramahan global sering tidak memakai kata "worldwide": "we hire anywhere", "open to international applicants", "we work with contractors around the world", "employer of record provided", atau daftar negara tim yang tersebar. Pembatasan sering tersembunyi jauh di badan teks: "must be authorized to work in the US", "eligibility to work in the EU required".
+- **Sinyal pembatas menang atas sinyal ramah.** Kalau sebuah posting menulis "remote worldwide" di judul tapi ada "US work authorization required" di deskripsi, hasilnya `needsWorkAuthorization`. Syarat izin kerja yang konkret selalu mengalahkan bahasa pemasaran yang ramah.
+- **Selalu simpan kutipan kalimat** yang mendasari klasifikasi ke `eligibilitySignals`. Ini memberi pengguna dasar untuk meng-override, dan memberimu data untuk mengaudit kesalahan model.
+- **Untuk pengguna ini** (`needsWorkAuthorization` = tidak berguna): `openWorldwide` dan `worldwideWithConstraints` lolos; `regionLocked` lolos hanya bila Indonesia tercakup; `needsWorkAuthorization` di-`filteredOut`; `unclear` masuk `needsReview`, tidak dibuang diam-diam.
+- **Aturan "Indonesia tercakup" untuk `regionLocked`:** anggap tercakup bila region yang disebut adalah salah satu dari — APAC, Asia-Pacific, Asia, Southeast Asia, SEA, ASEAN, "Asia timezones", atau menyebut Indonesia secara eksplisit. Anggap **tidak** tercakup bila region-nya EMEA, EU/Europe, Americas, US/North America, LATAM, UK, atau sejenisnya. Kalau region disebut tapi ambigu apakah Indonesia masuk, jatuhkan ke `unclear` (→ `needsReview`), jangan menebak lolos.
+- **Visa sponsorship** adalah kasus khusus yang bernilai bagi pengguna: kalau posting menawarkan sponsorship secara eksplisit, jangan buang walau ia menyebut lokasi tertentu — tandai `worldwideWithConstraints` dengan sinyal "sponsorship offered".
+
+**Kenapa ini bukan pengecekan deterministik:** justru karena sinyalnya tersirat, menipu, dan tersebar di seluruh teks, filter ini harus LLM yang membaca makna. Kalau bisa diselesaikan dengan `if "worldwide" in text.lower()`, ini bukan proyek AI. Set D di §7 ada khusus untuk membuktikan filter ini menang atas pendekatan kata kunci.
+
+---
+
+## 13. Bonus — pengingat apply lewat Reminders
+
+Fitur bonus yang menutup lingkaran dari "menemukan lowongan" ke "benar-benar apply tepat waktu" — menjawab langsung masalah pengguna yang sering kelewat peluang. Bukan App Intent inti; kerjakan setelah Phase 4a aman.
+
+**Alur:** setelah sebuah lowongan dianalisis, pengguna bisa memicu `ScheduleApplyReminderIntent`. Aplikasi membuat pengingat di **Reminders** (bukan Calendar — ini tugas ber-tenggat yang bisa dicentang, bukan acara ber-slot-waktu) via EventKit, memuat nama perusahaan, judul posisi, tautan apply, dan tenggat.
+
+**Pola pengingat:** dukung "ingatkan H-1 / H-2 / H-3 sebelum tenggat". Reminders mendukung alert sebelum jatuh tempo, jadi ini natural.
+
+**Aturan yang mengikat:**
+
+- **Tenggat sering tidak ada.** Banyak lowongan remote bersifat rolling tanpa tanggal tutup, jadi `applyDeadline` akan sering `nil`. Kalau ada, pakai. Kalau tidak ada, tawarkan pengguna menetapkan pengingat manual (mis. "ingatkan 3 hari lagi"). **Jangan pernah mengarang tanggal tenggat** — ini pelanggaran langsung prinsip §0.1.
+- **Wajib konfirmasi.** Menulis ke Reminders adalah aksi yang mengubah data di luar aplikasi. Sesuai §0.5 dan §9, tampilkan layar konfirmasi "Buat pengingat ini?" sebelum menulis. Jangan diam-diam menambah entri.
+- **Izin.** Minta izin akses Reminders lewat EventKit saat pertama dipakai, dan tangani penolakan izin dengan pesan yang jelas, bukan diam.
+
+---
+
+## 14. Input URL (opsional)
+
+Pengguna menempel tautan lowongan; aplikasi mengambil dan mengekstrak isinya. **Opsional dan boleh dipotong** — bukan karena tidak berguna, tapi karena untung-ruginya tidak sebanding dengan usaha, dan screenshot selalu bisa jadi pengganti.
+
+**Kenapa opsional:**
+- Mengambil isi halaman web berarti membersihkan HTML penuh menu, iklan, skrip untuk menemukan deskripsi lowongan — rewel dan gampang gagal, dan ini pekerjaan parsing, bukan AI.
+- Situs besar (LinkedIn, Indeed) memuat isi lowongan lewat JavaScript, sehingga HTML mentah sering datang kosong. Justru untuk situs yang paling ingin dipakai, URL sering tidak berfungsi.
+- Tidak ada lowongan yang jadi tak-terjangkau tanpa URL: kalau URL gagal, pengguna screenshot, dan screenshot selalu berhasil karena menangkap yang terlihat di layar.
+
+**Kalau tetap diimplementasikan:**
+- `fetchJobURL` mengambil HTML lalu mengekstrak konten utama (mis. lewat heuristik keterbacaan), bukan mengirim seluruh HTML mentah ke model.
+- Bersihkan parameter pelacakan di URL (`?utm_...`, `?ref=...`) boleh — bagian inti tautan tetap utuh. **Jangan** memakai URL-shortener (bit.ly dsb.) sebagai input; itu menunjuk ke perantara dan bisa gagal diambil.
+- Kalau ekstraksi URL menghasilkan teks kosong atau terlalu pendek, jangan diam-diam melanjutkan — beri tahu pengguna dan sarankan screenshot.
+- Tunduk pada §0.4: pengambilan URL adalah panggilan jaringan; tidak mengunggah data pribadi pengguna, hanya mengambil halaman publik.
+
+---
+
+## 15. Alat pelabelan lokal
+
+Sebelum melabeli Set A dan Set D, bangun alat anotasi kecil supaya pelabelan cepat dan minim salah ketik. Ini juga tooling internal yang wajar diceritakan saat interview.
+
+**Bentuk:** aplikasi lokal sederhana (boleh SwiftUI, boleh web lokal) — screenshot tampil di satu sisi, form isian di sisi lain. Pengguna melihat gambar, mengisi field, klik "simpan & berikutnya", lanjut ke gambar berikutnya. Output berupa satu file CSV/JSON dengan satu baris per screenshot.
+
+**Field form** mengikuti skema §4: `title`, `company`, `salaryMin`, `salaryMax`, `currency`, `workplaceType`, `remoteScope`, `country`, `eligibility`, `applyDeadline`, plus daftar `requiredSkills`. Untuk Set D, `eligibility` adalah field utama.
+
+**Aturan yang mengikat:**
+- **Field berenum pakai dropdown, bukan teks bebas.** `eligibility`, `workplaceType`, `remoteScope`, `seniority`, `employmentType` dipilih dari nilai enum yang persis sama dengan kode (§4, §12). Ini mencegah salah ketik yang diam-diam merusak perhitungan akurasi.
+- **Sel kosong = "tidak disebut di lowongan", dan itu label yang valid.** Jangan memaksa pengguna mengisi field yang memang tidak ada di posting; kosong adalah ground truth "notFound".
+- **Alat tidak boleh mengisi otomatis pakai AI.** Tidak ada pra-isi dari OCR atau LLM. Keputusan label datang dari mata pengguna; kalau AI yang mengisi, eval jadi "model mengecek dirinya sendiri" dan tidak membuktikan apa pun. Alatnya sengaja bodoh; pengguna otaknya.
+- **Bisa dilanjut sebagian.** Simpan progres supaya pengguna bisa melabeli 10–15 dulu, berhenti, dan lanjut nanti tanpa kehilangan hasil. Melabeli 50 sekali duduk melelahkan dan menurunkan kualitas di baris-baris akhir.
+
+**Output** dari alat ini adalah input langsung ke eval harness (§7). Format kolom harus cocok dengan yang dibaca harness, supaya tidak ada langkah konversi manual di antaranya.

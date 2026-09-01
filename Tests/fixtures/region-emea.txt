@@ -1,0 +1,15 @@
+Data Engineer, Remote EMEA
+Lindberg Analytics
+
+This role is open to candidates located anywhere in EMEA. We are a remote-first
+company with hubs in Berlin and Lisbon.
+
+You will
+- Build dbt models on top of Snowflake
+- Own our Airflow orchestration
+- Partner with analysts on data quality
+
+Requirements
+- SQL and Python
+- Experience with a modern warehouse
+- Based in a European or African timezone

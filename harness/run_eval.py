@@ -1,0 +1,371 @@
+#!/usr/bin/env python3
+"""Eval harness for Set A (screenshots) and Set D (full text).
+
+Runs the real on-device model. Every model call goes through the `jobfit-eval` Swift binary,
+which uses the same JobFitKit code the app uses, so these numbers describe the model that
+actually ships rather than a stand-in (brief 2.2).
+
+Python does the parts Python is good at: reading labels, comparing, and computing metrics.
+
+    python3 harness/run_eval.py --set both
+    python3 harness/run_eval.py --set D --limit 15
+"""
+import argparse
+import json
+import re
+import statistics
+import subprocess
+import sys
+import tempfile
+import unicodedata
+from datetime import datetime, timezone
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+SCHEMA = json.loads((ROOT / "schema" / "fields.json").read_text())
+BINARY = ROOT / ".build" / "debug" / "jobfit-eval"
+REPORTS = ROOT / "reports"
+
+# Fields the labeling form collects, so these are the only ones we can score.
+SCORED_FIELDS = [f["key"] for f in SCHEMA["labelFields"]]
+FIELD_TYPES = {f["key"]: f["type"] for f in SCHEMA["labelFields"]}
+
+
+def read_jsonl(path):
+    if not path.exists():
+        return []
+    # split on "\n" only: str.splitlines() also breaks on U+2028/U+2029, which are legal
+    # unescaped inside JSON strings and appear in scraped posting text.
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").split("\n") if line.strip()]
+
+
+def normalize(value):
+    """Comparison form for free-text fields. Case, accents, and punctuation are noise here;
+    OCR routinely changes them and none of them change what the posting said."""
+    if value is None:
+        return None
+    text = unicodedata.normalize("NFKD", str(value)).encode("ascii", "ignore").decode()
+    return re.sub(r"[^a-z0-9]+", " ", text.lower()).strip()
+
+
+# --- running the model -------------------------------------------------------------------
+
+IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".heic", ".webp"}
+
+
+def run_item(label, corpus_by_id):
+    """Invoke the Swift binary for one labeled item and return its parsed output.
+
+    The input path is chosen from the label's own `asset`, so the fixture set, the screenshot
+    set, and the feed set all flow through one code path."""
+    item_id = label["item_id"]
+    asset = label.get("asset") or ""
+    suffix = Path(asset).suffix.lower()
+
+    if suffix in IMAGE_SUFFIXES:
+        proc = subprocess.run([str(BINARY), "--image", str(ROOT / asset), "--id", item_id],
+                              capture_output=True, text=True)
+    elif suffix == ".txt":
+        proc = subprocess.run([str(BINARY), "--text", str(ROOT / asset), "--id", item_id],
+                              capture_output=True, text=True)
+    else:
+        row = corpus_by_id.get(item_id)
+        if row is None:
+            return {"itemID": item_id, "ok": False, "error": "not in corpus"}
+        with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False, encoding="utf-8") as f:
+            f.write(row["text"])
+            temp = f.name
+        proc = subprocess.run([str(BINARY), "--text", temp, "--id", item_id],
+                              capture_output=True, text=True)
+        Path(temp).unlink(missing_ok=True)
+
+    out = (proc.stdout or "").strip()
+    if not out:
+        return {"itemID": item_id, "ok": False, "error": (proc.stderr or "no output").strip()[:300]}
+    try:
+        return json.loads(out.split("\n")[-1])
+    except json.JSONDecodeError:
+        return {"itemID": item_id, "ok": False, "error": f"unparseable output: {out[:200]}"}
+
+
+# --- comparison --------------------------------------------------------------------------
+
+def predicted_value(extraction, field):
+    if field == "requiredSkills":
+        return extraction.get("requiredSkills") or []
+    return extraction.get(field)
+
+
+def field_matches(field, truth, predicted):
+    ftype = FIELD_TYPES[field]
+
+    if ftype == "list":
+        # An exact list match is unreasonably strict for a free-text skill list, so this is
+        # scored as set F1 and reported separately from the exact-match fields.
+        return None
+
+    truth_absent = truth is None or truth == ""
+    pred_absent = predicted is None or predicted == "" or predicted == "unspecified"
+    if truth_absent or pred_absent:
+        # An empty label means "the posting does not state this", which is a real answer
+        # to get right (brief 15).
+        return truth_absent and pred_absent
+
+    if ftype == "int":
+        return int(truth) == int(predicted)
+    if ftype == "enum":
+        return str(truth) == str(predicted)
+    return normalize(truth) == normalize(predicted)
+
+
+def list_f1(truth, predicted):
+    truth_set = {normalize(v) for v in (truth or [])}
+    pred_set = {normalize(v) for v in (predicted or [])}
+    if not truth_set and not pred_set:
+        return 1.0
+    if not truth_set or not pred_set:
+        return 0.0
+    overlap = len(truth_set & pred_set)
+    if overlap == 0:
+        return 0.0
+    precision = overlap / len(pred_set)
+    recall = overlap / len(truth_set)
+    return 2 * precision * recall / (precision + recall)
+
+
+# --- metrics -----------------------------------------------------------------------------
+
+def percentile(values, p):
+    if not values:
+        return None
+    ordered = sorted(values)
+    index = min(len(ordered) - 1, int(round((p / 100) * (len(ordered) - 1))))
+    return ordered[index]
+
+
+def build_report(rows, set_name):
+    scored = [r for r in rows if r["result"].get("ok")]
+    failures = [r for r in rows if not r["result"].get("ok")]
+
+    per_field = {}
+    for field in SCORED_FIELDS:
+        if FIELD_TYPES[field] == "list":
+            scores = [
+                list_f1(r["label"]["fields"].get(field), predicted_value(r["result"]["extraction"], field))
+                for r in scored
+            ]
+            per_field[field] = {
+                "metric": "set F1",
+                "score": round(statistics.mean(scores), 3) if scores else None,
+                "n": len(scores),
+            }
+            continue
+        hits = 0
+        for r in scored:
+            match = field_matches(field, r["label"]["fields"].get(field),
+                                  predicted_value(r["result"]["extraction"], field))
+            hits += 1 if match else 0
+        per_field[field] = {
+            "metric": "exact match",
+            "score": round(hits / len(scored), 3) if scored else None,
+            "n": len(scored),
+        }
+
+    # Eligibility, reported on its own and split by the deceptive cases (brief 7.1, 7.2).
+    def eligibility_stats(subset):
+        if not subset:
+            return {"n": 0, "accuracy": None}
+        hits = sum(
+            1 for r in subset
+            if r["label"]["fields"].get("eligibility") == r["result"]["extraction"]["eligibility"]
+        )
+        return {"n": len(subset), "accuracy": round(hits / len(subset), 3)}
+
+    deceptive = [r for r in scored if r["label"].get("deceptive")]
+    straightforward = [r for r in scored if not r["label"].get("deceptive")]
+
+    # The metric that matters most: never miss a posting that requires foreign work
+    # authorization (brief 7.2 asks for recall near 1.0).
+    needs_auth = [r for r in scored if r["label"]["fields"].get("eligibility") == "needsWorkAuthorization"]
+    caught = sum(1 for r in needs_auth if r["result"]["extraction"]["eligibility"] == "needsWorkAuthorization")
+
+    confusion = {}
+    for r in scored:
+        key = f"{r['label']['fields'].get('eligibility')} -> {r['result']['extraction']['eligibility']}"
+        confusion[key] = confusion.get(key, 0) + 1
+
+    # Calibration: a field marked confirmed must be more often right than one marked unclear
+    # (brief 7.2 asks for monotonicity, not a specific number).
+    calibration = {}
+    for r in scored:
+        extraction = r["result"]["extraction"]
+        for field in SCORED_FIELDS:
+            if FIELD_TYPES[field] == "list":
+                continue
+            confidence = extraction.get("confidenceByField", {}).get(field)
+            if confidence is None:
+                continue
+            match = field_matches(field, r["label"]["fields"].get(field), predicted_value(extraction, field))
+            bucket = calibration.setdefault(confidence, {"n": 0, "correct": 0})
+            bucket["n"] += 1
+            bucket["correct"] += 1 if match else 0
+    for bucket in calibration.values():
+        bucket["accuracy"] = round(bucket["correct"] / bucket["n"], 3) if bucket["n"] else None
+
+    downgrades = [r for r in scored if r["result"]["extraction"].get("eligibilityDowngrade")]
+    guardrail_failures = [r for r in failures if "safety system declined" in (r["result"].get("error") or "")]
+    retries = sum((r["result"].get("timings") or {}).get("guardrailRetries", 0) for r in scored)
+
+    latency = {}
+    stages = ["identityMS", "eligibilityMS", "requirementsMS"]
+    for stage in stages:
+        values = [(r["result"].get("timings") or {}).get(stage) for r in scored]
+        values = [v for v in values if v is not None]
+        latency[stage] = {"p50": percentile(values, 50), "p95": percentile(values, 95)}
+    # totalMS is a computed property on the Swift side and so is not encoded; sum it here.
+    totals = [sum((r["result"].get("timings") or {}).get(s) or 0 for s in stages) for r in scored]
+    totals = [t for t in totals if t]
+    latency["totalMS"] = {"p50": percentile(totals, 50), "p95": percentile(totals, 95)}
+    ocr_values = [r["result"].get("ocrMS") for r in scored if r["result"].get("ocrMS")]
+    if ocr_values:
+        latency["ocrMS"] = {"p50": percentile(ocr_values, 50), "p95": percentile(ocr_values, 95)}
+
+    return {
+        "set": set_name,
+        "generatedAt": datetime.now(timezone.utc).isoformat(),
+        "promptVersion": next((r["result"].get("promptVersion") for r in scored), None),
+        "counts": {
+            "labeled": len(rows),
+            "scored": len(scored),
+            "failed": len(failures),
+            "guardrailRefused": len(guardrail_failures),
+            "guardrailRetriesRecovered": retries,
+        },
+        "extractionPerField": per_field,
+        "eligibility": {
+            "overall": eligibility_stats(scored),
+            "deceptiveCases": eligibility_stats(deceptive),
+            "straightforwardCases": eligibility_stats(straightforward),
+            "needsWorkAuthorizationRecall": {
+                "n": len(needs_auth),
+                "recall": round(caught / len(needs_auth), 3) if needs_auth else None,
+            },
+            "confusion": dict(sorted(confusion.items())),
+        },
+        "confidenceCalibration": calibration,
+        "validatorDowngradeRate": {
+            "n": len(scored),
+            "downgraded": len(downgrades),
+            "rate": round(len(downgrades) / len(scored), 3) if scored else None,
+            "examples": [r["result"]["extraction"]["eligibilityDowngrade"] for r in downgrades[:5]],
+        },
+        "latencyMS": latency,
+        "failures": [{"itemID": r["result"].get("itemID"), "error": r["result"].get("error")} for r in failures],
+    }
+
+
+def render_markdown(report):
+    lines = [
+        f"# Eval report - Set {report['set']}",
+        "",
+        f"- generated: {report['generatedAt']}",
+        f"- prompt version: `{report['promptVersion']}`",
+        f"- labeled items: {report['counts']['labeled']}, scored: {report['counts']['scored']}, "
+        f"failed: {report['counts']['failed']}",
+        f"- guardrail refusals: {report['counts']['guardrailRefused']}, "
+        f"retries that recovered: {report['counts']['guardrailRetriesRecovered']}",
+        "",
+        "## Eligibility",
+        "",
+        "| slice | n | accuracy |",
+        "|---|---|---|",
+    ]
+    e = report["eligibility"]
+    for name, key in [("overall", "overall"), ("deceptive", "deceptiveCases"),
+                      ("straightforward", "straightforwardCases")]:
+        lines.append(f"| {name} | {e[key]['n']} | {e[key]['accuracy']} |")
+    recall = e["needsWorkAuthorizationRecall"]
+    lines += [
+        f"| needsWorkAuthorization recall | {recall['n']} | {recall['recall']} |",
+        "",
+        "Confusion (label -> predicted):",
+        "",
+    ]
+    lines += [f"- `{k}`: {v}" for k, v in e["confusion"].items()] or ["- none"]
+
+    lines += ["", "## Extraction accuracy per field", "", "| field | metric | score | n |", "|---|---|---|---|"]
+    for field, stats in report["extractionPerField"].items():
+        lines.append(f"| {field} | {stats['metric']} | {stats['score']} | {stats['n']} |")
+
+    lines += ["", "## Confidence calibration", "",
+              "Higher confidence should mean higher accuracy.", "",
+              "| confidence | n | accuracy |", "|---|---|---|"]
+    for name in ["confirmed", "likely", "unclear", "notFound"]:
+        bucket = report["confidenceCalibration"].get(name)
+        if bucket:
+            lines.append(f"| {name} | {bucket['n']} | {bucket['accuracy']} |")
+
+    d = report["validatorDowngradeRate"]
+    lines += ["", "## Validator downgrades", "",
+              f"{d['downgraded']} of {d['n']} claims failed their evidence check (rate {d['rate']})."]
+    lines += [f"- `{x}`" for x in d["examples"]]
+
+    lines += ["", "## Latency (ms)", "", "| stage | p50 | p95 |", "|---|---|---|"]
+    for stage, value in report["latencyMS"].items():
+        lines.append(f"| {stage} | {value['p50']} | {value['p95']} |")
+
+    if report["failures"]:
+        lines += ["", "## Failures", ""]
+        lines += [f"- `{f['itemID']}`: {f['error']}" for f in report["failures"]]
+
+    return "\n".join(lines) + "\n"
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--set", choices=["A", "D", "F", "both"], default="both",
+        help="F is the checked-in fixture set: a fast self-test of this harness and a "
+             "regression guard when a prompt changes.",
+    )
+    parser.add_argument("--limit", type=int, help="score only the first N labeled items")
+    args = parser.parse_args()
+
+    if not BINARY.exists():
+        sys.exit(f"{BINARY} not found. Build it first:\n"
+                 f"  DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift build")
+
+    corpus = {r["id"]: r for r in read_jsonl(ROOT / "datasets" / "setD" / "corpus.jsonl")}
+    sets = ["A", "D"] if args.set == "both" else [args.set]
+    label_paths = {
+        "A": ROOT / "datasets" / "setA" / "labels.jsonl",
+        "D": ROOT / "datasets" / "setD" / "labels.jsonl",
+        "F": ROOT / "tests" / "fixtures" / "labels.jsonl",
+    }
+    REPORTS.mkdir(exist_ok=True)
+    stamp = datetime.now().strftime("%Y-%m-%d-%H%M")
+
+    for set_name in sets:
+        labels = read_jsonl(label_paths[set_name])
+        if args.limit:
+            labels = labels[: args.limit]
+        if not labels:
+            print(f"Set {set_name}: nothing labeled yet, skipping.")
+            continue
+
+        rows = []
+        for i, label in enumerate(labels, 1):
+            print(f"Set {set_name} [{i}/{len(labels)}] {label['item_id']}", flush=True)
+            rows.append({"label": label, "result": run_item(label, corpus)})
+
+        report = build_report(rows, set_name)
+        version = report["promptVersion"] or "unknown"
+        base = REPORTS / f"eval-{stamp}-set{set_name}-{version}"
+        base.with_suffix(".json").write_text(json.dumps(report, indent=2) + "\n")
+        base.with_suffix(".md").write_text(render_markdown(report))
+        print(f"\nwrote {base.with_suffix('.md').relative_to(ROOT)}\n")
+        print(render_markdown(report))
+
+
+if __name__ == "__main__":
+    main()

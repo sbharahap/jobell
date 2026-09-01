@@ -1,0 +1,153 @@
+{
+  "set": "F",
+  "generatedAt": "2026-09-01T09:53:20.966042+00:00",
+  "promptVersion": "p6",
+  "counts": {
+    "labeled": 6,
+    "scored": 6,
+    "failed": 0,
+    "guardrailRefused": 0,
+    "guardrailRetriesRecovered": 0
+  },
+  "extractionPerField": {
+    "title": {
+      "metric": "exact match",
+      "score": 0.667,
+      "n": 6
+    },
+    "company": {
+      "metric": "exact match",
+      "score": 1.0,
+      "n": 6
+    },
+    "workplaceType": {
+      "metric": "exact match",
+      "score": 0.833,
+      "n": 6
+    },
+    "remoteScope": {
+      "metric": "exact match",
+      "score": 0.333,
+      "n": 6
+    },
+    "country": {
+      "metric": "exact match",
+      "score": 0.667,
+      "n": 6
+    },
+    "eligibility": {
+      "metric": "exact match",
+      "score": 0.833,
+      "n": 6
+    },
+    "employmentType": {
+      "metric": "exact match",
+      "score": 1.0,
+      "n": 6
+    },
+    "seniority": {
+      "metric": "exact match",
+      "score": 0.667,
+      "n": 6
+    },
+    "salaryMin": {
+      "metric": "exact match",
+      "score": 1.0,
+      "n": 6
+    },
+    "salaryMax": {
+      "metric": "exact match",
+      "score": 1.0,
+      "n": 6
+    },
+    "currency": {
+      "metric": "exact match",
+      "score": 0.667,
+      "n": 6
+    },
+    "applyDeadline": {
+      "metric": "exact match",
+      "score": 1.0,
+      "n": 6
+    },
+    "requiredSkills": {
+      "metric": "set F1",
+      "score": 0.649,
+      "n": 6
+    }
+  },
+  "eligibility": {
+    "overall": {
+      "n": 6,
+      "accuracy": 0.833
+    },
+    "deceptiveCases": {
+      "n": 3,
+      "accuracy": 0.667
+    },
+    "straightforwardCases": {
+      "n": 3,
+      "accuracy": 1.0
+    },
+    "needsWorkAuthorizationRecall": {
+      "n": 1,
+      "recall": 1.0
+    },
+    "confusion": {
+      "needsWorkAuthorization -> needsWorkAuthorization": 1,
+      "openWorldwide -> regionLocked": 1,
+      "regionLocked -> regionLocked": 2,
+      "unclear -> unclear": 1,
+      "worldwideWithConstraints -> worldwideWithConstraints": 1
+    }
+  },
+  "confidenceCalibration": {
+    "confirmed": {
+      "n": 26,
+      "correct": 19,
+      "accuracy": 0.731
+    },
+    "likely": {
+      "n": 9,
+      "correct": 7,
+      "accuracy": 0.778
+    },
+    "unclear": {
+      "n": 3,
+      "correct": 0,
+      "accuracy": 0.0
+    },
+    "notFound": {
+      "n": 34,
+      "correct": 32,
+      "accuracy": 0.941
+    }
+  },
+  "validatorDowngradeRate": {
+    "n": 6,
+    "downgraded": 1,
+    "rate": 0.167,
+    "examples": [
+      "needsWorkAuthorization -> unclear: no quoted signal was found in the posting"
+    ]
+  },
+  "latencyMS": {
+    "identityMS": {
+      "p50": 932,
+      "p95": 1360
+    },
+    "eligibilityMS": {
+      "p50": 948,
+      "p95": 1078
+    },
+    "requirementsMS": {
+      "p50": 782,
+      "p95": 1095
+    },
+    "totalMS": {
+      "p50": 2759,
+      "p95": 3107
+    }
+  },
+  "failures": []
+}

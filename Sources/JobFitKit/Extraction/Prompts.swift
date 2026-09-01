@@ -1,0 +1,116 @@
+import Foundation
+
+/// Prompt text, versioned. Every eval report records `Prompts.version` so a change in the
+/// numbers can be traced back to a change in the prompt (brief 7.3).
+public enum Prompts {
+    /// Prompt history, kept because the numbers only mean something next to the prompt that
+    /// produced them (brief 7.3):
+    ///
+    /// - p1 framed eligibility around the user's own right to work. The on-device safety guardrail
+    ///   refused it every time. That framing was wrong anyway: the model should read what the
+    ///   posting states, and `EligibilityGate` should apply the user's situation in code.
+    /// - p2 classified the posting instead, but packed every rule into `instructions` and was still
+    ///   refused 6 times out of 6. The guardrail is probabilistic and responds to how much
+    ///   immigration-adjacent language sits in the instructions.
+    /// - p3 keeps the label definitions in `instructions` and moves the reading guidance into the
+    ///   user turn next to the posting. Refusals dropped to roughly 1 call in 18, which
+    ///   `JobExtractor` retries and, if they persist, reports rather than hides.
+    /// - p4 fixes two ordering mistakes in p3. Visa sponsorship is now checked before
+    ///   `regionLocked`, because brief 12 says a sponsorship offer must not be discarded just
+    ///   because the posting also names a location. And a list of countries the team already
+    ///   lives in is stated not to be a hiring limit, which had been turning a fully distributed
+    ///   company into `regionLocked`.
+    /// - p5 removes the words "Indonesian and English" from the reading guide. The model was
+    ///   copying "Indonesia" out of the guide into `regionLabel` for postings that never mention
+    ///   it. Naming a country anywhere in the prompt invites it into the answer.
+    /// - p6 comes from the first fixture-set eval run. `employmentType` scored 0.0 and `seniority`
+    ///   0.5 because the model answered fullTime and senior for postings that stated neither,
+    ///   so both are now told to answer unspecified when the posting is silent. `requiredSkills`
+    ///   scored 0.095 because the model copied requirement sentences ("4+ years backend
+    ///   experience") instead of naming skills, so that instruction now asks for names.
+    public static let version = "p6"
+
+    static func postingPayload(_ source: String) -> String {
+        "JOB POSTING:\n\n\(source)"
+    }
+
+    static let identity = """
+    You read one job posting and report what it literally says.
+
+    Rules:
+    - Copy values from the posting. Never invent a value that is not there.
+    - When the posting does not state something, return an empty string rather than a guess.
+    - Postings may mix Indonesian and English. Read both.
+    - remoteScope is unspecified unless the posting names a country or a region. A posting that \
+    says only "Remote" is unspecified. Never answer worldwide just because the job is remote.
+    - country is the country the posting names for the role, not the address in a company \
+    boilerplate footer.
+    - employmentType and seniority are unspecified unless the posting states them. Do not infer \
+    fullTime from the absence of any other wording, and do not infer a seniority level from how \
+    many years of experience are asked for.
+    """
+
+    /// Label definitions only. Everything about *how* to read stays in `eligibilityReadingGuide`
+    /// below: concentrating this material in `instructions` is what triggered the guardrail in p2.
+    static let eligibility = """
+    You label one job posting with the hiring reach it states. Work through the labels in order \
+    and stop at the first one that fits.
+
+    1. needsWorkAuthorization: the posting says an applicant must already hold the legal right to \
+    work in a named country.
+    2. worldwideWithConstraints: the posting offers to sponsor a work visa, or it says it hires \
+    in any country while attaching a condition such as required timezone overlap or excluded \
+    countries. An offer to sponsor belongs here even when the posting also names a location.
+    3. regionLocked: the posting limits who it can hire to a named region or country. Use this \
+    even when it says it hires anywhere inside that region.
+    4. openWorldwide: the posting says it hires in any country, with no condition and no limit.
+    5. unclear: the posting does not say where it can hire from.
+
+    What does not count as a limit on hiring:
+    - A list of countries the team already lives in, or a count of how many countries it spans. \
+    That describes the company, not who it can hire.
+    - An office address or a headquarters location.
+    - The word "Remote" on its own. A posting whose only location wording is "Remote" is unclear.
+
+    Do not infer reach from the absence of a restriction.
+
+    In signals, copy the exact sentences from the posting that support your label, word for word. \
+    If there are none, return an empty list.
+    """
+
+    /// Sits in the user turn, immediately before the posting, where it stays in view while the
+    /// model reads. The same words in `instructions` both raised refusals and, when they did get
+    /// through, were applied less consistently.
+    static let eligibilityReadingGuide = """
+    Read the entire posting including the closing paragraphs, where requirements are often stated \
+    last. A specific stated requirement outweighs general welcoming language elsewhere. Do not \
+    label from the title or location line alone. A posting may be written in more than one \
+    language; read all of it.
+    """
+
+    public static var debugEligibilityInstructions: String { eligibility }
+    public static var debugEligibilityReadingGuide: String { eligibilityReadingGuide }
+
+    static func eligibilityPayload(_ source: String) -> String {
+        "\(eligibilityReadingGuide)\n\nJOB POSTING:\n\n\(source)"
+    }
+
+    static let requirements = """
+    You list what a job posting asks for.
+
+    Rules:
+    - Name each skill or technology on its own: "Go", "PostgreSQL", "Kubernetes". Do not copy \
+    whole requirement sentences. "4+ years of backend experience with Go and Kafka" contributes \
+    "Go" and "Kafka", not the sentence.
+    - Split a requirement that lists alternatives into separate entries: "Go or Java" contributes \
+    both "Go" and "Java".
+    - Do not add skills the posting does not mention.
+    - requiredSkills are the ones stated as required or as a must. preferredSkills are the ones \
+    stated as preferred, nice to have, or a bonus.
+    - When the posting separates neither, put everything in requiredSkills and leave \
+    preferredSkills empty.
+    - Postings may mix Indonesian and English. Technical terms usually stay English; keep them \
+    as written.
+    - Return an empty list rather than inventing entries.
+    """
+}

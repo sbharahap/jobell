@@ -1,0 +1,111 @@
+import Testing
+@testable import JobFitKit
+
+@Suite("Salary extraction")
+struct SalaryTests {
+    @Test("reads a plain range")
+    func plainRange() {
+        let (min, max, currency) = DeterministicExtractor.salaryRange(in: "$120,000 - $160,000 USD")
+        #expect(min == 120_000)
+        #expect(max == 160_000)
+        #expect(currency == "USD")
+    }
+
+    @Test("expands the k suffix")
+    func kSuffix() {
+        let (min, max, _) = DeterministicExtractor.salaryRange(in: "We pay 120k-160k depending on level")
+        #expect(min == 120_000)
+        #expect(max == 160_000)
+    }
+
+    @Test("reads Indonesian rupiah written with dot separators")
+    func rupiah() {
+        let (min, max, currency) = DeterministicExtractor.salaryRange(in: "Gaji Rp 15.000.000 - 20.000.000 per bulan")
+        #expect(min == 15_000_000)
+        #expect(max == 20_000_000)
+        #expect(currency == "IDR")
+    }
+
+    /// Brief 4: a missing salary is a valid answer. Inventing one would be worse than nothing.
+    @Test("a posting with no salary yields nothing")
+    func absent() {
+        let (min, max, _) = DeterministicExtractor.salaryRange(in: "Competitive compensation and equity.")
+        #expect(min == nil)
+        #expect(max == nil)
+    }
+
+    @Test("year and experience ranges are not salaries", arguments: [
+        "Founded 2019 - 2023 we grew tenfold",
+        "3 - 5 years of experience required",
+    ])
+    func notASalary(_ text: String) {
+        let (min, max, _) = DeterministicExtractor.salaryRange(in: text)
+        #expect(min == nil)
+        #expect(max == nil)
+    }
+}
+
+@Suite("Deadline extraction")
+struct DeadlineTests {
+    @Test("reads a date tied to applying", arguments: [
+        "Applications close on 2026-03-14.",
+        "Apply by 14 March 2026.",
+        "Application deadline: March 14, 2026",
+    ])
+    func present(_ text: String) {
+        #expect(DeterministicExtractor.deadline(in: text) == "2026-03-14")
+    }
+
+    /// Brief 13: most remote postings roll. A date lying around in the text is not a deadline,
+    /// and guessing one would breach brief 0.1.
+    @Test("an unrelated date is not treated as a deadline", arguments: [
+        "This role is open until filled.",
+        "Our Series B closed on 2025-01-09.",
+        "Start date is flexible.",
+    ])
+    func absent(_ text: String) {
+        #expect(DeterministicExtractor.deadline(in: text) == nil)
+    }
+}
+
+@Suite("Source grounding")
+struct SourceGroundingTests {
+    let posting = "Senior Backend Engineer at Northwind Labs. We work in Python and PostgreSQL."
+
+    @Test("a value copied from the posting is confirmed")
+    func confirmed() {
+        #expect(SourceGrounding.forQuotedValue("Senior Backend Engineer", in: posting) == .confirmed)
+    }
+
+    @Test("punctuation and case differences still count as confirmed")
+    func normalised() {
+        #expect(SourceGrounding.forQuotedValue("northwind labs", in: posting) == .confirmed)
+    }
+
+    /// OCR mangles a character or two. That should read as a slightly weaker match, not as
+    /// a fabrication.
+    @Test("a near miss from OCR degrades to likely rather than unclear")
+    func ocrNearMiss() {
+        #expect(SourceGrounding.forQuotedValue("Senior Backend Engineer at Northwnd", in: posting) == .likely)
+    }
+
+    @Test("a value that is not in the posting is unclear")
+    func invented() {
+        #expect(SourceGrounding.forQuotedValue("Staff Machine Learning Scientist", in: posting) == .unclear)
+    }
+
+    @Test("an empty value is notFound, which is a valid answer")
+    func empty() {
+        #expect(SourceGrounding.forQuotedValue(nil, in: posting) == .notFound)
+        #expect(SourceGrounding.forQuotedValue("   ", in: posting) == .notFound)
+    }
+
+    @Test("invented signals are dropped before the user ever sees them")
+    func signalsFiltered() {
+        let kept = SourceGrounding.keepGroundedSignals(
+            ["We work in Python and PostgreSQL.", "We sponsor visas for everyone."],
+            in: posting
+        )
+        #expect(kept == ["We work in Python and PostgreSQL."])
+    }
+}

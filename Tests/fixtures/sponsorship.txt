@@ -1,0 +1,17 @@
+Senior Platform Engineer
+Meridian Robotics
+
+Location: Amsterdam, Netherlands. Remote within the Netherlands considered.
+
+We are growing our platform team and are happy to sponsor a work visa and support
+relocation for the right candidate, including from outside Europe.
+
+Responsibilities
+- Own our Kubernetes platform
+- Build internal developer tooling in Go
+- Improve build and deploy pipelines
+
+Requirements
+- Strong Kubernetes and Go
+- Experience with Terraform
+- 5+ years in infrastructure roles
