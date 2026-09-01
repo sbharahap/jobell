@@ -29,7 +29,7 @@ export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 | `labeler/` | local labeling tool |
 | `harness/` | corpus fetcher and eval harness |
 | `datasets/` | your labeled data |
-| `tests/fixtures/` | six hand-labeled postings used as a harness self-test |
+| `Fixtures/` | six hand-labeled postings used as a harness self-test |
 | `reports/` | dated eval reports, one per run |
 
 ## Build and test

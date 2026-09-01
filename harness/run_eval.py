@@ -340,7 +340,7 @@ def main():
     label_paths = {
         "A": ROOT / "datasets" / "setA" / "labels.jsonl",
         "D": ROOT / "datasets" / "setD" / "labels.jsonl",
-        "F": ROOT / "tests" / "fixtures" / "labels.jsonl",
+        "F": ROOT / "Fixtures" / "labels.jsonl",
     }
     REPORTS.mkdir(exist_ok=True)
     stamp = datetime.now().strftime("%Y-%m-%d-%H%M")
