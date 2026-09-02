@@ -23,6 +23,27 @@ public enum ScreenshotOCR {
     /// Postings mix Indonesian and English, and technical terms stay English either way (brief 10).
     static let languages = ["en-US", "id-ID"]
 
+    /// A posting that does not fit one screen arrives as a carousel of screenshots (brief 1, 19).
+    /// They are read in the order given and joined into one document, because the extractor and
+    /// the eligibility classifier both need the whole posting: a work-authorization requirement
+    /// sitting in the last screenshot is exactly the signal that must not be lost.
+    public static func recognizeText(at urls: [URL]) async throws -> String {
+        guard !urls.isEmpty else { throw OCRError.noTextFound }
+        if urls.count == 1 { return try await recognizeText(at: urls[0]) }
+
+        var parts: [String] = []
+        for url in urls {
+            do {
+                parts.append(try await recognizeText(at: url))
+            } catch OCRError.noTextFound {
+                // One blank screenshot in a carousel is not a reason to lose the rest.
+                continue
+            }
+        }
+        guard !parts.isEmpty else { throw OCRError.noTextFound }
+        return parts.joined(separator: "\n\n")
+    }
+
     public static func recognizeText(at url: URL) async throws -> String {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
               let image = CGImageSourceCreateImageAtIndex(source, 0, nil)

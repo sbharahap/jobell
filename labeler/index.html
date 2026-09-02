@@ -146,7 +146,8 @@ function renderList() {
   items.forEach((it, i) => {
     const d = document.createElement("div");
     if (i === idx) d.className = "current";
-    d.innerHTML = `<span class="dot ${it.labeled ? "done" : ""}"></span><span>${it.item_id}</span>`;
+    const pages = it.pages > 1 ? ` <span class="muted">(${it.pages} pages)</span>` : "";
+    d.innerHTML = `<span class="dot ${it.labeled ? "done" : ""}"></span><span>${it.item_id}${pages}</span>`;
     d.onclick = () => go(i);
     $("list").appendChild(d);
   });
@@ -155,7 +156,7 @@ function renderList() {
 async function go(i) {
   if (!items.length) {
     $("viewer").innerHTML = `<p class="muted">No items in Set ${setName}.` +
-      (setName === "A" ? " Drop screenshots into datasets/setA/screenshots/ and reload."
+      (setName === "A" ? " Drop screenshots into datasets/setA/screenshots/ and reload. A posting that spans several screenshots goes in its own subfolder, named by page order."
                        : " Run <code>python3 harness/fetch_remoteok.py</code> first.") + `</p>`;
     return;
   }
@@ -179,9 +180,19 @@ function renderViewer() {
     v.appendChild(a);
   }
   if (current.kind === "image") {
-    const img = document.createElement("img");
-    img.src = current.image_url;
-    v.appendChild(img);
+    // A carousel is one posting, so its pages are stacked in reading order rather than
+    // shown as separate items: the label describes the whole posting.
+    current.image_urls.forEach((url, i) => {
+      if (current.image_urls.length > 1) {
+        const caption = document.createElement("div");
+        caption.className = "hint";
+        caption.textContent = `page ${i + 1} of ${current.image_urls.length}`;
+        v.appendChild(caption);
+      }
+      const img = document.createElement("img");
+      img.src = url;
+      v.appendChild(img);
+    });
   } else {
     const pre = document.createElement("pre");
     pre.textContent = current.text;
@@ -227,7 +238,7 @@ async function saveAndNext() {
       set: setName,
       item_id: current.item_id,
       source: current.source,
-      asset: current.asset,
+      assets: current.assets || (current.asset ? [current.asset] : null),
       apply_url: current.apply_url,
       deceptive: $("deceptive").checked,
       notes: $("notes").value.trim(),

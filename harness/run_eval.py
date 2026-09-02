@@ -59,14 +59,17 @@ def run_item(label, corpus_by_id):
     The input path is chosen from the label's own `asset`, so the fixture set, the screenshot
     set, and the feed set all flow through one code path."""
     item_id = label["item_id"]
-    asset = label.get("asset") or ""
-    suffix = Path(asset).suffix.lower()
+    # One posting can span several screenshots, so assets is a list. A single `asset` string
+    # is still accepted for the text fixtures.
+    assets = label.get("assets") or ([label["asset"]] if label.get("asset") else [])
+    suffix = Path(assets[0]).suffix.lower() if assets else ""
 
     if suffix in IMAGE_SUFFIXES:
-        proc = subprocess.run([str(BINARY), "--image", str(ROOT / asset), "--id", item_id],
-                              capture_output=True, text=True)
+        proc = subprocess.run(
+            [str(BINARY), "--image", *[str(ROOT / a) for a in assets], "--id", item_id],
+            capture_output=True, text=True)
     elif suffix == ".txt":
-        proc = subprocess.run([str(BINARY), "--text", str(ROOT / asset), "--id", item_id],
+        proc = subprocess.run([str(BINARY), "--text", str(ROOT / assets[0]), "--id", item_id],
                               capture_output=True, text=True)
     else:
         row = corpus_by_id.get(item_id)

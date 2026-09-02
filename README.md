@@ -54,7 +54,12 @@ python3 labeler/server.py             # then open http://127.0.0.1:8765
 ```
 
 - **Set A** is screenshots, and it is the set Phase 1 is measured on. Drop them into
-  `datasets/setA/screenshots/` and they appear in the tool.
+  `datasets/setA/screenshots/`.
+  - One screenshot per posting: drop the file in directly.
+  - A posting that spans several screenshots: put them in their own subfolder, named so they
+    sort in reading order (`page1.png`, `page2.png`). The whole folder is one item with one
+    label, and the pages are OCR'd and joined before extraction, so a requirement buried in the
+    last screenshot is still seen.
 - **Set D** is full posting text from the fetched corpus, used to measure work-eligibility
   classification. Supporting, not required to close Phase 1.
 
@@ -87,7 +92,8 @@ produced them. Re-run after any prompt change and keep both files: the trend is 
 ```sh
 ./.build/debug/jobfit-eval --text posting.txt
 ./.build/debug/jobfit-eval --image screenshot.png
-./.build/debug/jobfit-eval --ocr screenshot.png          # OCR only
+./.build/debug/jobfit-eval --image page1.png page2.png page3.png   # a carousel
+./.build/debug/jobfit-eval --ocr screenshot.png                    # OCR only
 ```
 
 ## Attribution

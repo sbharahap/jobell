@@ -1,6 +1,6 @@
 {
-  "set": "F",
-  "generatedAt": "2026-09-02T02:56:26.229353+00:00",
+  "set": "FS",
+  "generatedAt": "2026-09-02T14:41:21.093710+00:00",
   "promptVersion": "p6",
   "counts": {
     "labeled": 6,
@@ -37,7 +37,7 @@
     },
     "eligibility": {
       "metric": "exact match",
-      "score": 0.833,
+      "score": 1.0,
       "n": 6
     },
     "employmentType": {
@@ -79,11 +79,11 @@
   "eligibility": {
     "overall": {
       "n": 6,
-      "accuracy": 0.833
+      "accuracy": 1.0
     },
     "deceptiveCases": {
       "n": 3,
-      "accuracy": 0.667
+      "accuracy": 1.0
     },
     "straightforwardCases": {
       "n": 3,
@@ -95,7 +95,7 @@
     },
     "confusion": {
       "needsWorkAuthorization -> needsWorkAuthorization": 1,
-      "openWorldwide -> regionLocked": 1,
+      "openWorldwide -> openWorldwide": 1,
       "regionLocked -> regionLocked": 2,
       "unclear -> unclear": 1,
       "worldwideWithConstraints -> worldwideWithConstraints": 1
@@ -104,8 +104,8 @@
   "confidenceCalibration": {
     "confirmed": {
       "n": 26,
-      "correct": 19,
-      "accuracy": 0.731
+      "correct": 20,
+      "accuracy": 0.769
     },
     "likely": {
       "n": 9,
@@ -133,20 +133,24 @@
   },
   "latencyMS": {
     "identityMS": {
-      "p50": 937,
-      "p95": 1292
+      "p50": 921,
+      "p95": 1004
     },
     "eligibilityMS": {
-      "p50": 954,
-      "p95": 1083
+      "p50": 950,
+      "p95": 1078
     },
     "requirementsMS": {
-      "p50": 783,
-      "p95": 1098
+      "p50": 779,
+      "p95": 1120
     },
     "totalMS": {
-      "p50": 2764,
-      "p95": 3026
+      "p50": 2650,
+      "p95": 2941
+    },
+    "ocrMS": {
+      "p50": 261,
+      "p95": 313
     }
   },
   "failures": []

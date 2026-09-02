@@ -66,16 +66,40 @@ def write_jsonl_atomic(path, rows):
         raise
 
 
+def natural_key(name):
+    """Sorts page2 before page10. Carousel screenshots are named by page order, and plain
+    lexicographic sorting would feed the posting to the model out of order."""
+    return [int(part) if part.isdigit() else part.lower()
+            for part in re.split(r"(\d+)", name)]
+
+
+def screenshot_groups():
+    """One posting can span several screenshots (brief 1, 19).
+
+    A subdirectory is one posting, its images read in natural filename order. A loose image
+    file is a posting of one screenshot, so the simple case stays simple."""
+    folder = SETS["A"]["screenshots"]
+    folder.mkdir(parents=True, exist_ok=True)
+    groups = {}
+    for entry in sorted(folder.iterdir(), key=lambda p: natural_key(p.name)):
+        if entry.is_dir():
+            pages = [f for f in sorted(entry.iterdir(), key=lambda p: natural_key(p.name))
+                     if f.suffix.lower() in IMAGE_EXT]
+            if pages:
+                groups[entry.name] = pages
+        elif entry.suffix.lower() in IMAGE_EXT:
+            groups[entry.name] = [entry]
+    return groups
+
+
 def list_items(set_name):
     cfg = SETS[set_name]
     labeled = {r["item_id"] for r in read_jsonl(cfg["labels"])}
     items = []
     if cfg["kind"] == "image":
-        folder = cfg["screenshots"]
-        folder.mkdir(parents=True, exist_ok=True)
-        for p in sorted(folder.iterdir()):
-            if p.suffix.lower() in IMAGE_EXT:
-                items.append({"item_id": p.name, "labeled": p.name in labeled})
+        for item_id, pages in screenshot_groups().items():
+            items.append({"item_id": item_id, "labeled": item_id in labeled,
+                          "pages": len(pages)})
     else:
         for row in read_jsonl(cfg["corpus"]):
             items.append({"item_id": row["id"], "labeled": row["id"] in labeled})
@@ -85,15 +109,15 @@ def list_items(set_name):
 def load_item(set_name, item_id):
     cfg = SETS[set_name]
     if cfg["kind"] == "image":
-        path = cfg["screenshots"] / item_id
-        if not path.is_file():
+        pages = screenshot_groups().get(item_id)
+        if not pages:
             return None
         return {
             "item_id": item_id,
             "kind": "image",
-            "image_url": f"/asset/{set_name}/{item_id}",
+            "image_urls": [f"/asset/A/{p.relative_to(cfg['screenshots'])}" for p in pages],
             "source": "screenshot",
-            "asset": str(path.relative_to(ROOT)),
+            "assets": [str(p.relative_to(ROOT)) for p in pages],
         }
     for row in read_jsonl(cfg["corpus"]):
         if row["id"] == item_id:
@@ -118,7 +142,7 @@ def save_label(payload):
             "item_id": payload["item_id"],
             "set": set_name,
             "source": payload.get("source"),
-            "asset": payload.get("asset"),
+            "assets": payload.get("assets"),
             "apply_url": payload.get("apply_url"),
             "deceptive": bool(payload.get("deceptive")),
             "notes": payload.get("notes", ""),
@@ -171,9 +195,10 @@ class Handler(BaseHTTPRequestHandler):
 
         m = re.fullmatch(r"/asset/A/(.+)", path)
         if m:
-            name = Path(m.group(1)).name  # never let a path escape the folder
-            f = SETS["A"]["screenshots"] / name
-            if not f.is_file():
+            root = SETS["A"]["screenshots"].resolve()
+            f = (root / m.group(1)).resolve()
+            # Serve only what lives under the screenshots folder, whatever the request asks for.
+            if not f.is_file() or root not in f.parents:
                 return self._send(404, {"error": "not found"})
             ctype = mimetypes.guess_type(f.name)[0] or "application/octet-stream"
             return self._send(200, f.read_bytes(), ctype)

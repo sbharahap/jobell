@@ -15,7 +15,7 @@ Baca bagian ini sebelum menulis kode apa pun. Semua keputusan implementasi tundu
 1. **Tidak pernah mengarang.** Sistem tidak boleh menambahkan skill, pengalaman, angka, sertifikasi, atau klaim apa pun yang tidak ada di knowledge base pengguna. Ini ditegakkan lewat validator kode, bukan lewat instruksi prompt.
 2. **Setiap klaim punya bukti.** Setiap penilaian skill wajib merujuk ke ID dokumen sumber. Penilaian tanpa bukti otomatis diturunkan menjadi `unknown`.
 3. **Kelayakan visa dinilai dari makna, bukan kata kunci.** Jangan pernah memfilter kelayakan lokasi dengan pencocokan string seperti `"worldwide"`. Sinyal keramahan global sering tersirat ("we hire anywhere", "open to international applicants", "EOR provided", tim tersebar lintas negara) dan sinyal pembatas sering tersembunyi di badan deskripsi ("must have US work authorization" di baris terakhir). LLM membaca seluruh deskripsi dan menyimpulkan kelayakan sebenarnya.
-4. **Data pribadi tidak meninggalkan device.** Resume, transkrip, dan dokumen proyek diproses sepenuhnya on-device. Satu-satunya panggilan jaringan yang diizinkan adalah pengambilan feed lowongan publik dan riset perusahaan atas informasi publik; riset perusahaan harus disetujui pengguna per-kejadian.
+4. **Data pribadi diproses on-device; keluar perangkat hanya lewat sinkron iCloud pribadi yang opsional.** Resume, transkrip, dan dokumen proyek diproses sepenuhnya on-device. Penyimpanan default lokal saja. Pengguna boleh menyalakan sinkron lintas perangkat lewat **CloudKit private database** (iCloud pribadi pengguna, terenkripsi, hanya pengguna yang akses) — ini opsional, mati secara default, dan pengguna mengontrolnya (lihat §18). Panggilan jaringan lain yang diizinkan: pengambilan feed lowongan publik, dan riset perusahaan atas informasi publik (disetujui per-kejadian). Tidak ada data pribadi yang dikirim ke server pihak ketiga mana pun. Screenshot mentah tidak ikut disinkron — setelah OCR, hanya teks hasilnya yang disimpan/disinkron, supaya pemakaian iCloud ringan.
 5. **Manusia memegang keputusan.** Agent menyiapkan draft. Agent tidak pernah mengirim lamaran, tidak pernah mengubah file resume asli, tidak pernah melakukan aksi yang tidak bisa dibatalkan tanpa persetujuan eksplisit.
 
 ---
@@ -27,19 +27,19 @@ Sistem menerima **satu lowongan yang diberikan pengguna** dan menghasilkan anali
 **Alur utama v1:** pengguna memberi **satu lowongan**, aplikasi menganalisisnya terhadap dokumen pengguna, lalu membantu dua hal bintang: **menyesuaikan resume** agar cocok dengan lowongan itu, dan **mengingatkan pengguna untuk apply** sebelum deadline. Ini bukan job board dan bukan mesin pencari lowongan. Filtering kelayakan visa dan feed (§11, §12) adalah **fitur pendukung** — menyaring kandidat yang layak, bukan bintang cerita.
 
 **Dua fitur bintang (dilindungi, lihat §8):**
-- **Resume tailoring** — menyesuaikan resume pengguna terhadap lowongan, per-bullet, dengan alasan dan bukti, tanpa pernah mengarang.
-- **Reminder to apply** — membuat pengingat apply (Reminders/EventKit) dengan deadline, supaya pengguna tidak kelewat peluang.
+- **Resume tailoring** — menyesuaikan resume pengguna terhadap lowongan, per-kalimat, dengan alasan dan bukti, ditampilkan sebagai dokumen utuh dengan anotasi di margin, bisa diedit manual, lalu diexport ke PDF (§16). Tanpa pernah mengarang.
+- **Reminder to apply** — membuat pengingat apply (Reminders/EventKit) dengan deadline, supaya pengguna tidak kelewat peluang (§13), dipasangkan dengan widget "belum di-apply" (§17).
 
 **Termasuk dalam v1:**
-- Input lowongan lewat screenshot dan teks yang di-paste (dua jalur inti)
+- Input lowongan lewat screenshot (beberapa gambar untuk carousel) dan teks yang di-paste (dua jalur inti)
 - Input lewat URL — **opsional**, boleh dipotong; lihat §14
 - Alat pelabelan lokal untuk membangun dataset eval (lihat §15)
 - Ekstraksi lowongan menjadi objek terstruktur
 - Knowledge base pribadi dari dokumen yang diunggah pengguna
 - Analisis skill gap dengan bukti
 - Penilaian kecocokan berbasis tier
-- **Saran perubahan resume, per-bullet, dengan alasan** (bintang #1)
-- **Pengingat apply lewat Reminders** (bintang #2, lihat §13)
+- **Saran perubahan resume per-kalimat + edit manual + export PDF** (bintang #1, §16)
+- **Pengingat apply lewat Reminders + widget "belum di-apply"** (bintang #2, §13 & §17)
 - Klasifikasi kelayakan visa berbasis makna (§12) — pendukung
 - Ingestion feed publik (§11) — pendukung, boleh menyusul
 - Eval harness
@@ -70,11 +70,13 @@ Swift / SwiftUI, target iOS dan macOS.
 - **Tool protocol** untuk semua operasi deterministik (lihat §5).
 - **Dynamic profiles** untuk memisahkan mode ekstraksi (suhu rendah, ketat) dari mode penyusunan draft (lebih generatif). Ini adalah implementasi alur agentik yang diminta.
 - **Vision framework** untuk OCR screenshot, dipanggil sebagai tool oleh model.
-- **App Intents.** Satu intent **wajib dan dilindungi**: `AnalyzeJobPostingIntent` — inilah yang memenuhi syarat challenge (App Intent yang terhubung ke Foundation Models) dan tidak boleh dikorbankan. Intent tambahan kalau waktu memungkinkan: `CheckSkillFitIntent`, `ReviewResumeSuggestionsIntent`, dan `ScheduleApplyReminderIntent` (bonus, lihat §13). Ekspos lewat `AppShortcutsProvider` agar bisa dipanggil dari Siri dan Shortcuts.
+- **App Intents + WidgetKit (lihat §17).** Prinsip penting: sebuah App Intent hanya bermakna kalau dipicu dari **luar** aplikasi — kalau cuma dipanggil tombol di dalam aplikasi, ia formalitas kosong dan cukup fungsi Swift biasa. Karena itu App Intent inti proyek ini adalah **`MarkAsAppliedIntent`**, dijalankan dari **tombol pada widget layar utama**: widget menampilkan lowongan yang belum di-apply beserta deadline terdekat, dan tombol "tandai sudah apply" di situ menjalankan App Intent langsung dari home screen tanpa membuka aplikasi. Ini yang memenuhi syarat challenge (custom App Intent) **secara bermakna**, bukan sekadar mencentang syarat. Intent bonus kalau waktu memungkinkan: `AnalyzeJobPostingIntent` (memicu analisis dari Shortcuts/Siri — berguna karena butuh kecerdasan aplikasi) dan `ScheduleApplyReminderIntent` (§13). Ekspos lewat `AppShortcutsProvider` agar bisa dipanggil dari Siri dan Shortcuts. Fungsi utama seperti "analisis lowongan" tetap dijalankan dari tombol biasa di dalam aplikasi (fungsi Swift langsung, bukan App Intent) — aplikasi lengkap tanpa perlu Siri.
+- **WidgetKit** untuk widget layar utama "belum di-apply", dengan tombol yang menjalankan `MarkAsAppliedIntent` (§17). Butuh App Group / kontainer SwiftData bersama karena widget berjalan di proses terpisah.
 - **Core Spotlight** untuk mengindeks lowongan yang sudah dianalisis (boleh dikorbankan kalau waktu sempit).
-- **EventKit** untuk menulis pengingat apply ke Reminders (bonus, lihat §13).
-- **Embedding on-device.** Gunakan `NLEmbedding` dari Natural Language framework untuk vektor RAG, atau embedding lain yang berjalan sepenuhnya on-device. Jangan memanggil API embedding eksternal — itu merusak klaim privasi di §0.
-- **SwiftData atau Core Data** untuk penyimpanan lokal, termasuk vektor embedding.
+- **EventKit** untuk menulis pengingat apply ke Reminders (bintang #2, lihat §13).
+- **Export PDF (macOS saja):** `pdflatex` (MacTeX/TinyTeX) dipanggil sebagai proses eksternal untuk meng-compile resume yang sudah disesuaikan (§16). Tidak tersedia di iOS.
+- **Embedding on-device.** Gunakan `NLContextualEmbedding` dari Natural Language framework (model berbasis BERT, kontekstual — lebih tepat untuk retrieval semantik daripada `NLEmbedding` yang statis). Ia mengembalikan vektor per token, jadi gabungkan jadi satu vektor kalimat via mean pooling (Accelerate/vDSP). Jangan memanggil API embedding eksternal — itu merusak klaim privasi di §0. **Jalur upgrade terukur:** kalau Recall@5 di Phase 2 mengecewakan, BGE-M3 via Core ML/MLX adalah peningkatan kualitas yang jelas — tapi jangan beralih diam-diam; ukur dulu, lapor, baru putuskan (kualitas lebih tinggi ditukar dengan dependency + ukuran bundle).
+- **Penyimpanan: SwiftData, lokal secara default, dengan opsi CloudKit private sync.** Simpan entitas §3 termasuk vektor embedding di SwiftData. Aktifkan konfigurasi CloudKit sehingga pengguna bisa menyalakan sinkron lintas perangkat (iOS↔macOS) lewat iCloud pribadinya (§0.4, §18). Butuh akun Apple Developer berbayar (tersedia). Screenshot mentah disimpan lokal saja, tidak masuk ke store yang disinkron.
 
 ### 2.2 Eval harness (bukti rekayasa)
 
@@ -90,21 +92,27 @@ Alasan pembagian ini: aplikasi menjaga data pengguna tetap di device dan memenuh
 
 ## 3. Model data
 
-Ringkas dengan sengaja. Enam entitas.
+Ringkas dengan sengaja. Tujuh entitas.
 
 ```
 Document      id, kind, filename, addedAt, rawText
 Chunk         id, documentId, text, embedding, sectionLabel
 Skill         id, canonicalName, aliases[]
-JobPosting    id, source, capturedAt, extraction: JobExtraction
+JobPosting    id, source, capturedAt, extraction, appliedAt?
 Assessment    id, jobPostingId, createdAt, tier, skillResults[]
-Suggestion    id, assessmentId, originalBullet, proposedBullet,
-              reason, evidenceIds[], accepted
+Suggestion    id, assessmentId, anchorRange, originalText,
+              proposedText, finalText, reason, evidenceIds[],
+              status                     // pending, accepted, rejected, editedManual
+ResumeTemplate id, format, rawSource     // template LaTeX/teks pengguna; isi diganti, struktur tetap (§16)
 ```
 
 `Document.kind` salah satu dari: `resume`, `project`, `transcript`, `certificate`, `other`.
 
-Resume asli pengguna tidak pernah dimutasi. Perubahan hanya ada sebagai `Suggestion` sampai pengguna menerimanya secara eksplisit.
+`Suggestion.status`: `pending` (belum ditinjau), `accepted` (saran AI diterima apa adanya), `rejected` (kalimat asli dipertahankan), `editedManual` (pengguna menulis sendiri `finalText` — tidak diverifikasi validator bukti, ditandai berbeda di UI, lihat §16). `anchorRange` menautkan saran ke lokasi di dokumen resume untuk tampilan anotasi-di-margin (§16).
+
+`JobPosting.appliedAt` menandai lowongan sudah di-apply; nil berarti "belum di-apply", yang menggerakkan widget (§17) dan daftar di aplikasi.
+
+Resume asli pengguna tidak pernah dimutasi. Perubahan hanya ada sebagai `Suggestion` sampai pengguna menerima/menyunting, dan file final hanya disusun saat export (§16), bukan dengan menimpa dokumen asli.
 
 ---
 
@@ -167,7 +175,9 @@ Semua tool bersifat deterministik. LLM memutuskan tool mana yang dipanggil; tool
 | `computeFitTier` | Hitung tier dari hasil skill + kelayakan, murni aritmetika |
 | `saveAssessment` | Simpan ke penyimpanan lokal |
 | `indexForSpotlight` | Daftarkan ke Core Spotlight |
-| `scheduleApplyReminder` | Buat pengingat apply di Reminders via EventKit (bonus §13; wajib konfirmasi pengguna) |
+| `scheduleApplyReminder` | Buat pengingat apply di Reminders via EventKit (§13; wajib konfirmasi pengguna) |
+| `markAsApplied` | Set `JobPosting.appliedAt`; dipanggil oleh `MarkAsAppliedIntent` dari widget (§17) |
+| `exportTailoredResume` | Susun ulang template resume dengan `finalText` tiap suggestion, compile ke PDF via `pdflatex` di macOS (§16) |
 
 Catatan `fetchJobFeed`: klasifikasi kelayakan (§12) **tidak** dilakukan di dalam tool ini — tool hanya mengambil teks mentah. Kelayakan disimpulkan oleh LLM pada tahap ekstraksi, karena butuh membaca makna, bukan sekadar mengambil data.
 
@@ -256,41 +266,44 @@ Simpan setiap hasil eval ke file dengan tanggal dan versi prompt. Setiap kali me
 
 Tiap fase punya Definition of Done (DoD) yang terukur. Jangan lanjut sebelum DoD tercapai.
 
-**Highlight produk (menentukan urutan):** dua fitur bintang aplikasi ini adalah **(1) penyesuaian resume terhadap lowongan** dan **(2) pengingat untuk apply sebelum deadline**. Keduanya deliverable yang dilindungi. Filtering kelayakan visa adalah **fitur pendukung** — tetap ada dan tetap berbasis makna (§12), tapi bukan bintang cerita. Urutan fase disusun agar cepat sampai ke dua fitur bintang, sambil tetap melindungi satu App Intent untuk lulus challenge.
+**Highlight produk (menentukan urutan):** dua fitur bintang aplikasi ini adalah **(1) penyesuaian resume terhadap lowongan** dan **(2) pengingat untuk apply sebelum deadline**. Keduanya deliverable yang dilindungi. Filtering kelayakan visa adalah **fitur pendukung** — tetap ada dan tetap berbasis makna (§12), tapi bukan bintang cerita. Urutan fase disusun agar cepat sampai ke dua fitur bintang, sambil tetap melindungi widget + satu App Intent (§17) untuk lulus challenge.
 
 **Catatan ketergantungan (kenapa resume tailoring bukan fase pertama):** resume tailoring secara struktur butuh knowledge base + validator bukti + skill matching ada lebih dulu — itu fakta ketergantungan, bukan pilihan prioritas. Karena itu ia ditaruh setelah fondasi minimum, tapi dijaga sebagai deliverable inti yang tidak dikorbankan.
 
 **Phase 1 — fondasi, ekstraksi, input screenshot** *(tidak berubah; ini yang sedang dikerjakan)*
-Pertama bangun **alat pelabelan lokal** (§15), lalu pakai untuk membuat Set A dan Set D. Baru setelah itu: OCR screenshot (Vision), ekstraksi dari teks yang di-paste dan dari screenshot (termasuk field `eligibility` §12 — dibutuhkan apa pun highlight-nya), dan harness yang menjalankan Set A + Set D.
-*DoD:* alat pelabelan bisa dipakai; Set A terlabeli; harness menghasilkan angka akurasi ekstraksi per-field, dari input paste maupun screenshot.
+Pertama bangun **alat pelabelan lokal** (§15), lalu pakai untuk membuat **Set A** (wajib). **Set D boleh menyusul** — ia sudah tidak masuk DoD sejak kelayakan visa turun jadi fitur pendukung, dan Set A yang sudah memuat field `eligibility` tetap mengukur kemampuan visa secara dasar. Baru setelah itu: OCR screenshot (Vision), ekstraksi dari teks yang di-paste dan dari screenshot (termasuk field `eligibility` §12 — dibutuhkan apa pun highlight-nya), dan harness yang menjalankan Set A.
+*DoD:* alat pelabelan bisa dipakai; Set A terlabeli; harness menghasilkan angka akurasi ekstraksi per-field, dari input paste maupun screenshot (kedua jalur diskor terpisah supaya terlihat berapa akurasi yang hilang karena OCR).
 
 **Phase 2 — knowledge base + RAG** *(fondasi untuk resume tailoring)*
-Ingest dokumen pengguna, chunking per batas semantik, embedding (`NLEmbedding`), hybrid search (`searchEvidence`). Ini tumpukan yang dibutuhkan fitur bintang resume tailoring.
+Ingest dokumen pengguna, chunking per batas semantik, embedding (`NLContextualEmbedding`, mean-pooled), hybrid search (`searchEvidence`). Ini tumpukan yang dibutuhkan fitur bintang resume tailoring.
 *DoD:* `searchEvidence` mengembalikan chunk bukti relevan dari dokumen pengguna; retrieval terukur (Recall@5).
 
 **Phase 3 — skill matching + validator bukti** *(safety net untuk resume tailoring)*
 Skill matching (§6), validator bukti yang menurunkan klaim tak berbukti, tier kecocokan. Jalankan Set B dan Set C. Validator ini WAJIB ada sebelum Phase 4 karena itu yang mencegah resume tailoring mengarang.
 *DoD:* Set B mencapai target; validator menurunkan klaim tak berbukti; Set C menuju halusinasi nol.
 
-**Phase 4 — RESUME TAILORING (bintang #1, dilindungi)**
-Saran resume per-bullet dengan alasan dan bukti, alur review dan approve (§9, §16). TIDAK PERNAH menambah skill/pengalaman/angka di luar knowledge base. Uji mekanis anti-halusinasi (§7.2) atas Set C.
-*DoD:* Set C menunjukkan halusinasi nol; setiap saran punya alasan + bukti; tidak ada tombol "terima semua". **Fitur ini tidak dikorbankan.**
+**Phase 4 — RESUME TAILORING (bintang #1, dilindungi) (§16)**
+Tiga lapis, berurutan: (a) saran resume per-kalimat dengan alasan dan bukti, ditampilkan sebagai **dokumen resume utuh dengan anotasi di margin** (model Google Docs, §16), bukan kartu kalimat lepas; (b) pengguna **terima / tolak / edit sendiri** tiap saran (§9, §16), dengan bagian yang diedit manual ditandai berbeda dan tidak diverifikasi validator; (c) **export ke PDF** dengan menyusun ulang template resume pengguna (LaTeX, isi diganti struktur tetap) dan meng-compile via `pdflatex` di macOS (§16). TIDAK PERNAH menambah skill/pengalaman/angka di luar knowledge base. Uji mekanis anti-halusinasi (§7.2) atas Set C.
+*DoD:* Set C menunjukkan halusinasi nol; setiap saran punya alasan + bukti; tinjauan per-item tanpa tombol "terima semua"; export PDF nonaktif sampai semua saran ditinjau. **Fitur ini tidak dikorbankan.**
 
-**Phase 5 — integrasi Apple + REMINDER (bintang #2 + lulus challenge)**
-Prioritas berurutan: (a) `AnalyzeJobPostingIntent` terhubung ke Foundation Models — **memenuhi syarat challenge, jangan dikorbankan**; (b) `ScheduleApplyReminderIntent` + pengingat apply ke Reminders via EventKit (§13) — **ini bintang #2, dilindungi**; (c) ekspos via Siri/Shortcuts; (d) dynamic profiles; (e) Core Spotlight dan input URL (§14) — opsional, boleh dipotong.
-*DoD:* `AnalyzeJobPostingIntent` bisa dipanggil dari Shortcuts; pengingat apply bisa dibuat (dengan konfirmasi §13) dari hasil analisis.
+**Phase 5 — integrasi Apple + REMINDER + WIDGET (bintang #2 + lulus challenge)**
+Prioritas berurutan: (a) **widget layar utama + `MarkAsAppliedIntent`** (§17) — App Intent inti yang **memenuhi syarat challenge secara bermakna**, jangan dikorbankan; (b) `ScheduleApplyReminderIntent` + pengingat apply ke Reminders via EventKit (§13) — **ini bintang #2, dilindungi**; (c) `AnalyzeJobPostingIntent` diekspos via Siri/Shortcuts (bonus, berguna karena butuh kecerdasan aplikasi); (d) dynamic profiles; (e) Core Spotlight dan input URL (§14) — opsional, boleh dipotong.
+*DoD:* widget menampilkan lowongan belum-di-apply dan tombol "tandai sudah apply" berfungsi dari home screen; pengingat apply bisa dibuat (dengan konfirmasi §13) dari hasil analisis.
 
 **Fitur pendukung (fold in saat murah, bukan fase tersendiri):** feed ingestion (§11) dan filtering kelayakan visa. Kelayakan sudah jadi field ekstraksi sejak Phase 1, jadi ia otomatis tersedia sebagai filter tanpa fase khusus. Feed boleh ditambahkan kapan saja setelah Phase 2 kalau ada waktu.
 
-**Prioritas kalau waktu mepet:** lindungi tiga hal — (1) resume tailoring (Phase 4), (2) satu App Intent untuk lulus challenge (Phase 5a), (3) reminder apply (Phase 5b). Eval yang paling penting untuk dijaga: **Set C (faktualitas resume / halusinasi nol)**, karena itu yang mengamankan fitur bintang. Yang dikorbankan lebih dulu: feed ingestion, Spotlight, input URL, intent tambahan, dan elaborasi Set D kelayakan. Sistem yang terukur dan tidak lengkap lebih baik daripada sistem lengkap yang tidak terukur.
+**Prioritas kalau waktu mepet:** lindungi tiga hal — (1) resume tailoring termasuk export PDF (Phase 4), (2) widget + satu App Intent untuk lulus challenge (Phase 5a), (3) reminder apply (Phase 5b). Eval yang paling penting untuk dijaga: **Set C (faktualitas resume / halusinasi nol)**, karena itu yang mengamankan fitur bintang. Yang dikorbankan lebih dulu: feed ingestion, Spotlight, input URL, intent tambahan, Handoff, dan elaborasi Set D kelayakan. Sistem yang terukur dan tidak lengkap lebih baik daripada sistem lengkap yang tidak terukur.
 
 ---
 
 ## 9. Aturan human-in-the-loop di UI
 
-- Saran resume ditampilkan sebagai diff, satu per satu, dengan alasan dan tautan ke bukti. Terima atau tolak per item. Tidak ada tombol "terima semua".
+- Saran resume ditampilkan sebagai **dokumen resume utuh dengan anotasi di margin** (model Google Docs, §16), bukan kartu kalimat terisolasi — pengguna selalu melihat konteks dokumen penuh. Tiap anotasi punya alasan dan tautan bukti. Terima, tolak, atau edit per item. Tidak ada tombol "terima semua".
+- **Edit manual** diizinkan: pengguna boleh menulis ulang `finalText` sendiri. Bagian yang ditulis sendiri ditandai berbeda ("tidak diverifikasi otomatis") dari bagian yang punya bukti terverifikasi — supaya pengguna sadar mana yang sudah dicek sistem. Kalau pengguna menulis klaim baru sendiri, itu haknya sebagai manusia; validator tidak memblokirnya (validator hanya mencegah **AI** mengarang), tapi penanda visual tetap ada.
+- **Export PDF hanya aktif setelah semua saran ditinjau** — file final tidak bisa diunduh selagi masih ada saran `pending`. Ini menegakkan §0.5: dokumen final dibangun dari keputusan pengguna, bukan dari tebakan yang belum dilihat.
 - Field ekstraksi yang tidak pasti ditandai dan bisa dikoreksi pengguna. Koreksi disimpan dan dipakai sebagai data eval tambahan.
-- Setiap `filteredOut` menyertakan alasan dan bisa di-override pengguna.
+- Setiap `filteredOut` menyertakan alasan (kutipan `eligibilitySignals`) dan bisa di-override pengguna.
+- Widget "tandai sudah apply" (§17) mengubah data (`appliedAt`) langsung dari home screen — ini aksi kecil yang dapat dibatalkan (pengguna bisa menandai belum-apply lagi di aplikasi), jadi tidak butuh konfirmasi. Membuat pengingat (menulis ke Reminders) tetap butuh konfirmasi (§13).
 - Tidak ada aksi jaringan tanpa persetujuan eksplisit saat itu juga.
 - Aplikasi tidak pernah mengirim lamaran. Ini bukan keterbatasan teknis, ini keputusan desain, dan harus dinyatakan di UI.
 
@@ -354,9 +367,9 @@ enum WorkEligibility {
 
 ---
 
-## 13. Bonus — pengingat apply lewat Reminders
+## 13. Pengingat apply lewat Reminders — fitur bintang #2
 
-Fitur bonus yang menutup lingkaran dari "menemukan lowongan" ke "benar-benar apply tepat waktu" — menjawab langsung masalah pengguna yang sering kelewat peluang. Bukan App Intent inti; kerjakan setelah Phase 4a aman.
+Fitur bintang #2 (dilindungi, lihat §8). Menutup lingkaran dari "menemukan lowongan" ke "benar-benar apply tepat waktu" — menjawab langsung masalah pengguna yang sering kelewat peluang. Dikerjakan di Phase 5 bersama widget dan App Intent.
 
 **Alur:** setelah sebuah lowongan dianalisis, pengguna bisa memicu `ScheduleApplyReminderIntent`. Aplikasi membuat pengingat di **Reminders** (bukan Calendar — ini tugas ber-tenggat yang bisa dicentang, bukan acara ber-slot-waktu) via EventKit, memuat nama perusahaan, judul posisi, tautan apply, dan tenggat.
 
@@ -402,3 +415,91 @@ Sebelum melabeli Set A dan Set D, bangun alat anotasi kecil supaya pelabelan cep
 - **Bisa dilanjut sebagian.** Simpan progres supaya pengguna bisa melabeli 10–15 dulu, berhenti, dan lanjut nanti tanpa kehilangan hasil. Melabeli 50 sekali duduk melelahkan dan menurunkan kualitas di baris-baris akhir.
 
 **Output** dari alat ini adalah input langsung ke eval harness (§7). Format kolom harus cocok dengan yang dibaca harness, supaya tidak ada langkah konversi manual di antaranya.
+
+---
+
+## 16. Resume tailoring — fitur bintang #1 (detail)
+
+Fitur bintang utama. Menyesuaikan resume pengguna ke sebuah lowongan, berbasis bukti, dengan pengguna memegang kendali penuh atas kata-kata akhir. Tiga lapis: saran → tinjau/edit → export.
+
+### 16.1 Tampilan: dokumen utuh dengan anotasi di margin (bukan kartu lepas)
+
+Tinjauan resume ditampilkan seperti Google Docs: **dokumen resume utuh** di tengah, dengan bagian yang punya saran ditandai (highlight), dan **kartu saran mengambang di margin** sejajar dengan baris yang dirujuknya (`Suggestion.anchorRange`). Alasan: pengguna harus selalu melihat konteks dokumen penuh — bagaimana rupa resume setelah semua perubahan — bukan menyetujui kalimat lepas satu per satu tanpa gambaran keseluruhan. Ini juga jujur terhadap hasil akhir, yang berupa dokumen utuh.
+
+Catatan teknis: menyejajarkan anotasi persis dengan barisnya (dengan panjang teks bervariasi, dua platform) adalah tantangan layout nyata, bukan CSS sepele. Rencanakan sejak awal; jangan anggap remeh.
+
+### 16.2 Tinjau: terima / tolak / edit manual
+
+Tiap saran punya empat status (`Suggestion.status`, §3):
+- `pending` — belum ditinjau. Export terkunci selama masih ada yang pending.
+- `accepted` — saran AI diterima apa adanya. `finalText` = `proposedText`.
+- `rejected` — kalimat asli dipertahankan. `finalText` = `originalText`.
+- `editedManual` — pengguna menulis sendiri `finalText`. **Ditandai berbeda di UI** ("ditulis sendiri, tidak diverifikasi otomatis").
+
+Aturan faktualitas yang halus tapi penting: validator bukti (§6, §0.1) mencegah **AI** mengarang skill. Ia **tidak** memblokir pengguna yang menulis klaim sendiri lewat edit manual — itu hak pengguna atas resume-nya sendiri. Yang wajib: bagian editedManual selalu ditandai visual berbeda dari bagian terverifikasi, supaya pengguna tetap sadar mana yang sudah dicek sistem. Tidak ada tombol "terima semua".
+
+### 16.3 Export: template LaTeX, isi diganti, struktur tetap
+
+Setelah semua saran ditinjau, pengguna bisa export PDF. Pendekatan **B (aman)**, bukan menyusun ulang LaTeX dari nol:
+- Pengguna menyediakan resume LaTeX-nya sebagai **template** sekali (`ResumeTemplate`, §3).
+- Saat export, sistem hanya **mengganti isi teks** di slot yang sudah ada (mis. isi tiap `\resumeItem{...}`) dengan `finalText` yang sudah disetujui — **tanpa menyentuh sintaks/struktur LaTeX** di sekitarnya. Model tidak mengarang ulang dokumen; ia menyisipkan teks yang sudah disetujui ke struktur yang sudah ada.
+- Compile ke PDF via `pdflatex` (MacTeX/TinyTeX) sebagai proses eksternal — **hanya di macOS**. iOS tidak menjalankan proses command-line, jadi export PDF adalah fitur macOS. Ini konsisten dengan §18: iOS menangkap, macOS mengerjakan.
+- Kalau compile gagal (sintaks rusak), tampilkan error jujur dan jangan hasilkan PDF cacat diam-diam.
+
+Alasan pendekatan B: model on-device kecil (~3B) rawan merusak sintaks LaTeX yang kaku kalau menyusun dari nol — satu kurung hilang, dokumen gagal compile. Mengganti hanya isi teks jauh lebih aman dan tetap patuh §0.1.
+
+---
+
+## 17. Widget + App Intent — cara memenuhi challenge secara bermakna
+
+Ini yang memenuhi syarat "custom App Intents" di challenge, dan sekaligus fitur berguna sehari-hari — bukan formalitas.
+
+**Kenapa widget, bukan Siri tanya-jawab:** App Intent hanya bernilai kalau dipicu dari **luar** aplikasi. Tombol di dalam aplikasi tidak perlu App Intent (cukup fungsi Swift). Siri tanya-jawab kompleks ("lowongan apa yang belum aku apply") rewel dan rapuh. Widget interaktif adalah pintu luar yang andal **dan** berguna tiap hari.
+
+**Yang dibangun:**
+- **WidgetKit** menampilkan (pasif) daftar lowongan dengan `appliedAt == nil` (belum di-apply), diurutkan deadline terdekat. Lowongan tanpa deadline ditampilkan di bagian terpisah (jangan mengarang tanggal, §13).
+- **`MarkAsAppliedIntent`** (App Intent) dijalankan oleh **tombol "tandai sudah apply"** di tiap baris widget. Ditekan langsung dari home screen → `markAsApplied` set `appliedAt` → widget refresh. Tanpa membuka aplikasi.
+
+**Pembagian tampilan vs aksi:** tampilan = WidgetKit; tombol = App Intent. Keduanya perlu ada — widget yang cuma menampilkan tanpa tombol belum memenuhi syarat App Intents.
+
+**Penyimpanan bersama:** widget berjalan di proses terpisah dari aplikasi, jadi butuh akses data lewat App Group / kontainer SwiftData yang sama. Siapkan ini saat membangun widget.
+
+**Reminder (§13) vs widget:** beda peran, keduanya ada. Reminder = notifikasi aktif yang mengetuk sebelum deadline. Widget = tampilan pasif + aksi cepat saat pengguna melihat home screen. Saling melengkapi, bukan menggantikan.
+
+---
+
+## 18. Sinkron lintas perangkat (opsional, iCloud pribadi)
+
+Aplikasi menargetkan iOS dan macOS dari satu basis kode. **Kedua platform adalah aplikasi penuh** (lihat §17): keduanya bisa menambah lowongan, melihat analisis, menandai apply, dan meninjau resume — bukan iOS-terbatas atau macOS-terbatas. Pembagian alaminya soal kenyamanan, bukan kemampuan: **tangkap di iOS** (screenshot lowongan dari Instagram/LinkedIn di HP), **kerjakan di macOS** (review resume di layar besar; export PDF hanya di macOS karena butuh `pdflatex`). Sinkron menjembatani keduanya.
+
+**Mekanisme:** SwiftData + CloudKit private database. Data tersimpan di iCloud pribadi pengguna (terenkripsi, hanya pengguna yang akses), bukan server pihak ketiga. Bukan AirDrop (itu berbagi manual satu-kali, bukan sinkron) dan bukan iCloud Drive.
+
+**Aturan:**
+- **Default mati; on-device penuh tanpa sinkron.** Aplikasi harus berfungsi lengkap tanpa sinkron sama sekali. Sinkron adalah lapisan opsional, bukan fondasi — jangan jadikan blocker untuk fitur bintang atau challenge.
+- **Pengguna yang mengontrol.** Toggle di setelan untuk menyalakan/mematikan sinkron; default mati, dinyalakan sendiri oleh pengguna secara sadar (bukan otomatis saat instalasi). Ini poin human-centered nyata (User Agency + Privacy) — bagus untuk cerita CBL/demo.
+- **Screenshot tidak disinkron.** Setelah OCR, simpan teks hasilnya saja. Gambar mentah lokal saja (atau dibuang), supaya pemakaian kuota iCloud ringan — data lowongan+analisis sebagian besar teks, kecil.
+- **Handoff (bonus):** kalau mudah, dukung Handoff untuk melanjutkan melihat lowongan dari iOS ke macOS saat berdekatan. Pelengkap, bukan wajib; paling awal dikorbankan kalau waktu sempit.
+- **Prasyarat:** akun Apple Developer berbayar (tersedia). CloudKit capability diaktifkan di Xcode; container dikonfigurasi; SwiftData memakai konfigurasi CloudKit.
+
+**Timing:** urusan Phase 2 ke atas (penyimpanan), bukan Phase 1. Bangun store lokal dulu, tambahkan lapisan CloudKit setelahnya. Ini fitur pendukung; tidak pernah mendahului DoD fitur bintang.
+
+---
+
+## 19. Referensi UI (dari Lo-Fi Prototype)
+
+Bentuk layar sudah dirancang di Lo-Fi Prototype. Ini panduan struktur, bukan gaya final — ikuti frontend-design skill untuk detail visual.
+
+**iOS (aplikasi penuh, layar sempit):**
+- **Widget layar utama** (§17): daftar "belum di-apply" 2–3 baris, tiap baris nama + deadline + tombol "tandai selesai". Lowongan tanpa deadline ditandai "tanpa deadline", bukan tanggal karangan.
+- **Tambah lowongan:** area pilih beberapa screenshot + tombol "tempel teks" + "daftar publik". Catatan bahwa carousel panjang digabung otomatis.
+- **Hasil analisis:** judul + perusahaan + tier, kelayakan visa (badge), skill match ringkas (Kuat/Sebagian/Gap), tombol lanjut.
+- **Konfirmasi pengingat** (§13): pilihan H-3/H-1/manual, peringatan bila deadline tidak tertulis, tombol Pasang/Batal.
+
+**macOS (aplikasi penuh, layout desktop dengan sidebar):**
+- **Sidebar navigasi:** Semua lowongan · Tambah lowongan · Belum di-apply · Dokumen saya.
+- **Semua lowongan:** daftar dengan tier, status apply, deadline, aksi cepat (analisis / sesuaikan resume). Lowongan `filteredOut` ditampilkan memudar dengan alasan ("butuh izin kerja US").
+- **Tambah lowongan:** drag-and-drop screenshot + tempel teks + daftar publik.
+- **Detail analisis:** breakdown skill dengan bukti per skill; kelayakan visa menampilkan kutipan kalimat pendukung (`eligibilitySignals`).
+- **Tinjau resume (§16.1):** tiga kolom — daftar lowongan | dokumen resume utuh (dengan highlight pada bagian bersaran) | anotasi di margin sejajar barisnya. Tiap anotasi: terima/tolak/edit. Status accepted (hijau), editedManual (aksen, "tidak diverifikasi"), rejected (merah, memudar), pending. Progress "N dari M ditinjau". Tombol Export PDF nonaktif sampai semua ditinjau.
+
+Prinsip lintas platform: satu basis kode, kedua platform aplikasi penuh (§18). Export PDF hanya macOS.

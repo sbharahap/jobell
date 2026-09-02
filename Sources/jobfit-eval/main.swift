@@ -63,14 +63,23 @@ guard args.count >= 3 else {
     fail("""
     usage:
       jobfit-eval --text  <file.txt>  [--id <item-id>]
-      jobfit-eval --image <file.png>  [--id <item-id>]
-      jobfit-eval --ocr   <file.png>            # OCR only, prints recognized text
+      jobfit-eval --image <file.png> [more.png ...] [--id <item-id>]
+      jobfit-eval --ocr   <file.png> [more.png ...]   # OCR only, prints recognized text
       jobfit-eval --check                       # report model availability
     """)
 }
 
 let mode = args[1]
-let path = args[2]
+
+/// Everything between the mode and the first flag is an input path, so a carousel is passed as
+/// `--image a.png b.png c.png` in reading order (brief 1).
+var paths: [String] = []
+for argument in args.dropFirst(2) {
+    if argument.hasPrefix("--") { break }
+    paths.append(argument)
+}
+guard let path = paths.first else { fail("no input path given") }
+
 var itemID = URL(fileURLWithPath: path).lastPathComponent
 if let idIndex = args.firstIndex(of: "--id"), idIndex + 1 < args.count {
     itemID = args[idIndex + 1]
@@ -78,7 +87,7 @@ if let idIndex = args.firstIndex(of: "--id"), idIndex + 1 < args.count {
 
 if mode == "--ocr" {
     do {
-        let text = try await ScreenshotOCR.recognizeText(at: URL(fileURLWithPath: path))
+        let text = try await ScreenshotOCR.recognizeText(at: paths.map { URL(fileURLWithPath: $0) })
         print(text)
         exit(0)
     } catch {
@@ -98,7 +107,7 @@ case "--text":
 case "--image":
     let start = ContinuousClock.now
     do {
-        source = try await ScreenshotOCR.recognizeText(at: URL(fileURLWithPath: path))
+        source = try await ScreenshotOCR.recognizeText(at: paths.map { URL(fileURLWithPath: $0) })
     } catch {
         emit(Output(
             itemID: itemID, ok: false, error: error.localizedDescription,
