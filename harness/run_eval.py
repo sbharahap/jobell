@@ -213,7 +213,11 @@ def build_report(rows, set_name):
         bucket["accuracy"] = round(bucket["correct"] / bucket["n"], 3) if bucket["n"] else None
 
     downgrades = [r for r in scored if r["result"]["extraction"].get("eligibilityDowngrade")]
-    guardrail_failures = [r for r in failures if "safety system declined" in (r["result"].get("error") or "")]
+    guardrail_failures = [
+        r for r in failures
+        if "safety system declined" in (r["result"].get("error") or "")
+        or "guardrailRefused" in (r["result"].get("error") or "")
+    ]
     retries = sum((r["result"].get("timings") or {}).get("guardrailRetries", 0) for r in scored)
 
     latency = {}
@@ -324,9 +328,10 @@ def render_markdown(report):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument(
-        "--set", choices=["A", "D", "F", "both"], default="both",
-        help="F is the checked-in fixture set: a fast self-test of this harness and a "
-             "regression guard when a prompt changes.",
+        "--set", choices=["A", "D", "F", "FS", "both"], default="both",
+        help="F and FS are the checked-in fixture sets: the same six postings as pasted text "
+             "and as screenshots. They self-test this harness, guard against regressions when "
+             "a prompt changes, and isolate how much accuracy the OCR path costs.",
     )
     parser.add_argument("--limit", type=int, help="score only the first N labeled items")
     args = parser.parse_args()
@@ -341,6 +346,7 @@ def main():
         "A": ROOT / "datasets" / "setA" / "labels.jsonl",
         "D": ROOT / "datasets" / "setD" / "labels.jsonl",
         "F": ROOT / "Fixtures" / "labels.jsonl",
+        "FS": ROOT / "Fixtures" / "labels-screenshots.jsonl",
     }
     REPORTS.mkdir(exist_ok=True)
     stamp = datetime.now().strftime("%Y-%m-%d-%H%M")

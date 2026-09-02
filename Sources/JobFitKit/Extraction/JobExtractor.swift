@@ -195,6 +195,10 @@ public struct JobExtractor: Sendable {
             let value = try await work()
             let elapsed = start.duration(to: .now)
             return (value, Int(elapsed.components.seconds * 1000 + elapsed.components.attoseconds / 1_000_000_000_000_000))
+        } catch let error as ExtractionError {
+            // Already classified, most importantly `guardrailRefused`. Re-wrapping it here would
+            // relabel a safety refusal as a generic model failure and hide it from the eval report.
+            throw error
         } catch {
             throw ExtractionError.generationFailed(stage: stage, underlying: String(describing: error))
         }

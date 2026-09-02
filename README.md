@@ -1,8 +1,12 @@
 # Job Fit Agent
 
 On-device job fit and application agent for iOS and macOS, built on Foundation Models.
-Analyses one job posting at a time: extracts it, judges work eligibility, and (in later phases)
-matches skills against your own documents with evidence.
+Analyses one job posting at a time against your own documents, then helps with the two things
+that decide whether an application happens: **tailoring your resume to the posting**, per bullet
+and always backed by evidence, and **reminding you to apply** before the deadline.
+
+Work-eligibility filtering and job feeds are supporting features. They narrow the candidates;
+they are not the point.
 
 Personal documents never leave the device. The only network calls are to public job feeds.
 
@@ -29,7 +33,7 @@ export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 | `labeler/` | local labeling tool |
 | `harness/` | corpus fetcher and eval harness |
 | `datasets/` | your labeled data |
-| `Fixtures/` | six hand-labeled postings used as a harness self-test |
+| `Fixtures/` | six hand-labeled postings, as text and as screenshots, used as a harness self-test |
 | `reports/` | dated eval reports, one per run |
 
 ## Build and test
@@ -49,8 +53,10 @@ python3 harness/fetch_remoteok.py     # pulls raw postings into datasets/setD/co
 python3 labeler/server.py             # then open http://127.0.0.1:8765
 ```
 
-- **Set A** is screenshots. Drop them into `datasets/setA/screenshots/` and they appear in the tool.
-- **Set D** is full posting text, read from the fetched corpus.
+- **Set A** is screenshots, and it is the set Phase 1 is measured on. Drop them into
+  `datasets/setA/screenshots/` and they appear in the tool.
+- **Set D** is full posting text from the fetched corpus, used to measure work-eligibility
+  classification. Supporting, not required to close Phase 1.
 
 Progress saves on every "Save & next", so you can label ten and come back later. An empty field
 is a valid label meaning the posting does not state it. The tool never pre-fills anything from
@@ -63,10 +69,15 @@ requirement. Those are scored separately.
 ## Run the eval
 
 ```sh
-python3 harness/run_eval.py --set F           # fixture self-test, ~20 seconds
-python3 harness/run_eval.py --set D --limit 15
+python3 harness/run_eval.py --set F            # fixture self-test, pasted text, ~20 seconds
+python3 harness/run_eval.py --set FS           # the same six postings through OCR
+python3 harness/run_eval.py --set A            # your labeled screenshots
 python3 harness/run_eval.py --set both
 ```
+
+`F` and `FS` are the same six postings, pasted and screenshotted. Running both isolates what the
+OCR path costs. They are synthetic renders, so they exercise the pipeline rather than measure
+real-world OCR quality; Set A is what measures that.
 
 Reports land in `reports/` as dated JSON and Markdown, stamped with the prompt version that
 produced them. Re-run after any prompt change and keep both files: the trend is the point.

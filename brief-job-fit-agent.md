@@ -24,19 +24,24 @@ Baca bagian ini sebelum menulis kode apa pun. Semua keputusan implementasi tundu
 
 Sistem menerima **satu lowongan yang diberikan pengguna** dan menghasilkan analisis kecocokan serta draft materi lamaran.
 
-**Alur utama v1:** analisis **satu lowongan** yang diberikan pengguna, dari input ke draft materi lamaran. Ini bukan job board dan bukan mesin pencari lowongan — brief asli ChatGPT punya "Discovery Mode" yang secara sadar dibuang (lihat §1 pengecualian). Feed di §11 hanya memasok kandidat untuk dianalisis, bukan menggantikan alur utama.
+**Alur utama v1:** pengguna memberi **satu lowongan**, aplikasi menganalisisnya terhadap dokumen pengguna, lalu membantu dua hal bintang: **menyesuaikan resume** agar cocok dengan lowongan itu, dan **mengingatkan pengguna untuk apply** sebelum deadline. Ini bukan job board dan bukan mesin pencari lowongan. Filtering kelayakan visa dan feed (§11, §12) adalah **fitur pendukung** — menyaring kandidat yang layak, bukan bintang cerita.
+
+**Dua fitur bintang (dilindungi, lihat §8):**
+- **Resume tailoring** — menyesuaikan resume pengguna terhadap lowongan, per-bullet, dengan alasan dan bukti, tanpa pernah mengarang.
+- **Reminder to apply** — membuat pengingat apply (Reminders/EventKit) dengan deadline, supaya pengguna tidak kelewat peluang.
 
 **Termasuk dalam v1:**
 - Input lowongan lewat screenshot dan teks yang di-paste (dua jalur inti)
 - Input lewat URL — **opsional**, boleh dipotong; lihat §14
-- Ingestion dari feed publik yang ramah mesin (lihat §11) — RemoteOK JSON/RSS lebih dulu, lalu We Work Remotely dan Remotive
 - Alat pelabelan lokal untuk membangun dataset eval (lihat §15)
 - Ekstraksi lowongan menjadi objek terstruktur
-- **Klasifikasi kelayakan visa/izin kerja berbasis makna** (lihat §12) — fitur inti
 - Knowledge base pribadi dari dokumen yang diunggah pengguna
 - Analisis skill gap dengan bukti
 - Penilaian kecocokan berbasis tier
-- Saran perubahan resume, per-bullet, dengan alasan
+- **Saran perubahan resume, per-bullet, dengan alasan** (bintang #1)
+- **Pengingat apply lewat Reminders** (bintang #2, lihat §13)
+- Klasifikasi kelayakan visa berbasis makna (§12) — pendukung
+- Ingestion feed publik (§11) — pendukung, boleh menyusul
 - Eval harness
 
 **Secara eksplisit TIDAK termasuk:**
@@ -251,30 +256,33 @@ Simpan setiap hasil eval ke file dengan tanggal dan versi prompt. Setiap kali me
 
 Tiap fase punya Definition of Done (DoD) yang terukur. Jangan lanjut sebelum DoD tercapai.
 
-**Phase 1 — fondasi, ekstraksi, kelayakan, input screenshot**
-Pertama bangun **alat pelabelan lokal** (§15), lalu pakai untuk membuat Set A dan Set D. Baru setelah itu: OCR screenshot (Vision), ekstraksi dari teks yang di-paste dan dari screenshot, klasifikasi kelayakan visa, dan harness yang menjalankan Set A + Set D. Screenshot masuk di fase ini, bukan ditunda.
-*DoD:* alat pelabelan bisa dipakai; Set A + Set D terlabeli; harness menghasilkan angka akurasi ekstraksi per-field dan akurasi kelayakan pertama, dari input paste maupun screenshot.
+**Highlight produk (menentukan urutan):** dua fitur bintang aplikasi ini adalah **(1) penyesuaian resume terhadap lowongan** dan **(2) pengingat untuk apply sebelum deadline**. Keduanya deliverable yang dilindungi. Filtering kelayakan visa adalah **fitur pendukung** — tetap ada dan tetap berbasis makna (§12), tapi bukan bintang cerita. Urutan fase disusun agar cepat sampai ke dua fitur bintang, sambil tetap melindungi satu App Intent untuk lulus challenge.
 
-**Phase 2 — feed dan knowledge base**
-`fetchJobFeed` untuk RemoteOK/WWR/Remotive, ingest dokumen pengguna, chunking, embedding (`NLEmbedding`), hybrid search.
-*DoD:* aplikasi menampilkan aliran lowongan dari minimal satu feed, sudah tersaring kelayakan visa; retrieval bukti mengembalikan chunk relevan dari dokumen pengguna.
+**Catatan ketergantungan (kenapa resume tailoring bukan fase pertama):** resume tailoring secara struktur butuh knowledge base + validator bukti + skill matching ada lebih dulu — itu fakta ketergantungan, bukan pilihan prioritas. Karena itu ia ditaruh setelah fondasi minimum, tapi dijaga sebagai deliverable inti yang tidak dikorbankan.
 
-**Phase 3 — skill matching**
-Skill matching dengan validator bukti, tier kecocokan, UI dasar. Jalankan Set B dan Set C.
-*DoD:* Set B mencapai target akurasi klasifikasi; validator bukti menurunkan klaim tak berbukti; tier tampil dengan alasan.
+**Phase 1 — fondasi, ekstraksi, input screenshot** *(tidak berubah; ini yang sedang dikerjakan)*
+Pertama bangun **alat pelabelan lokal** (§15), lalu pakai untuk membuat Set A dan Set D. Baru setelah itu: OCR screenshot (Vision), ekstraksi dari teks yang di-paste dan dari screenshot (termasuk field `eligibility` §12 — dibutuhkan apa pun highlight-nya), dan harness yang menjalankan Set A + Set D.
+*DoD:* alat pelabelan bisa dipakai; Set A terlabeli; harness menghasilkan angka akurasi ekstraksi per-field, dari input paste maupun screenshot.
 
-**Phase 4 — integrasi Apple (lindungi minimal satu App Intent)**
-Prioritas dalam fase ini, berurutan: (a) `AnalyzeJobPostingIntent` yang berfungsi dan terhubung ke Foundation Models — **ini yang memenuhi syarat challenge, jangan dikorbankan**; (b) ekspos via Siri/Shortcuts; (c) dynamic profiles untuk pemisahan mode; (d) Core Spotlight; (e) input URL (§14). Item (d) dan (e) opsional, boleh dipotong kalau waktu sempit.
-*DoD:* minimal `AnalyzeJobPostingIntent` bisa dipanggil dari Shortcuts dan mengembalikan hasil analisis nyata.
+**Phase 2 — knowledge base + RAG** *(fondasi untuk resume tailoring)*
+Ingest dokumen pengguna, chunking per batas semantik, embedding (`NLEmbedding`), hybrid search (`searchEvidence`). Ini tumpukan yang dibutuhkan fitur bintang resume tailoring.
+*DoD:* `searchEvidence` mengembalikan chunk bukti relevan dari dokumen pengguna; retrieval terukur (Recall@5).
 
-**Phase 5 — resume tailoring**
-Saran per-bullet dengan alasan dan bukti, alur review dan approve. Ditaruh terakhir karena paling berisiko secara faktualitas dan butuh validator yang sudah terbukti.
-*DoD:* Set C menunjukkan tingkat halusinasi nol; setiap saran punya alasan dan bukti; tidak ada tombol "terima semua".
+**Phase 3 — skill matching + validator bukti** *(safety net untuk resume tailoring)*
+Skill matching (§6), validator bukti yang menurunkan klaim tak berbukti, tier kecocokan. Jalankan Set B dan Set C. Validator ini WAJIB ada sebelum Phase 4 karena itu yang mencegah resume tailoring mengarang.
+*DoD:* Set B mencapai target; validator menurunkan klaim tak berbukti; Set C menuju halusinasi nol.
 
-**Bonus (kapan saja setelah Phase 4a) — §13 Reminders**
-`ScheduleApplyReminderIntent` + `scheduleApplyReminder`. Kecil dan berdampak tinggi untuk demo; kerjakan kalau ada waktu luang, tapi jangan mendahului DoD Phase 1–4a.
+**Phase 4 — RESUME TAILORING (bintang #1, dilindungi)**
+Saran resume per-bullet dengan alasan dan bukti, alur review dan approve (§9, §16). TIDAK PERNAH menambah skill/pengalaman/angka di luar knowledge base. Uji mekanis anti-halusinasi (§7.2) atas Set C.
+*DoD:* Set C menunjukkan halusinasi nol; setiap saran punya alasan + bukti; tidak ada tombol "terima semua". **Fitur ini tidak dikorbankan.**
 
-**Prioritas kalau waktu mepet:** lindungi Phase 4a (satu App Intent + Foundation Models) supaya lulus challenge, lalu curahkan sisa waktu ke kualitas AI dan eval (kelayakan, skill matching, angka eval). Yang dikorbankan lebih dulu adalah Spotlight, intent tambahan, ekstraksi URL, dan bonus Reminders — bukan eval, bukan filter kelayakan. Sistem yang terukur dan tidak lengkap lebih baik daripada sistem lengkap yang tidak terukur.
+**Phase 5 — integrasi Apple + REMINDER (bintang #2 + lulus challenge)**
+Prioritas berurutan: (a) `AnalyzeJobPostingIntent` terhubung ke Foundation Models — **memenuhi syarat challenge, jangan dikorbankan**; (b) `ScheduleApplyReminderIntent` + pengingat apply ke Reminders via EventKit (§13) — **ini bintang #2, dilindungi**; (c) ekspos via Siri/Shortcuts; (d) dynamic profiles; (e) Core Spotlight dan input URL (§14) — opsional, boleh dipotong.
+*DoD:* `AnalyzeJobPostingIntent` bisa dipanggil dari Shortcuts; pengingat apply bisa dibuat (dengan konfirmasi §13) dari hasil analisis.
+
+**Fitur pendukung (fold in saat murah, bukan fase tersendiri):** feed ingestion (§11) dan filtering kelayakan visa. Kelayakan sudah jadi field ekstraksi sejak Phase 1, jadi ia otomatis tersedia sebagai filter tanpa fase khusus. Feed boleh ditambahkan kapan saja setelah Phase 2 kalau ada waktu.
+
+**Prioritas kalau waktu mepet:** lindungi tiga hal — (1) resume tailoring (Phase 4), (2) satu App Intent untuk lulus challenge (Phase 5a), (3) reminder apply (Phase 5b). Eval yang paling penting untuk dijaga: **Set C (faktualitas resume / halusinasi nol)**, karena itu yang mengamankan fitur bintang. Yang dikorbankan lebih dulu: feed ingestion, Spotlight, input URL, intent tambahan, dan elaborasi Set D kelayakan. Sistem yang terukur dan tidak lengkap lebih baik daripada sistem lengkap yang tidak terukur.
 
 ---
 

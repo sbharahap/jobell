@@ -1,7 +1,7 @@
 {
   "set": "F",
-  "generatedAt": "2026-09-01T09:52:21.229272+00:00",
-  "promptVersion": "p5",
+  "generatedAt": "2026-09-02T02:56:26.229353+00:00",
+  "promptVersion": "p6",
   "counts": {
     "labeled": 6,
     "scored": 6,
@@ -42,12 +42,12 @@
     },
     "employmentType": {
       "metric": "exact match",
-      "score": 0.0,
+      "score": 1.0,
       "n": 6
     },
     "seniority": {
       "metric": "exact match",
-      "score": 0.5,
+      "score": 0.667,
       "n": 6
     },
     "salaryMin": {
@@ -72,7 +72,7 @@
     },
     "requiredSkills": {
       "metric": "set F1",
-      "score": 0.095,
+      "score": 0.649,
       "n": 6
     }
   },
@@ -108,9 +108,9 @@
       "accuracy": 0.731
     },
     "likely": {
-      "n": 20,
-      "correct": 9,
-      "accuracy": 0.45
+      "n": 9,
+      "correct": 7,
+      "accuracy": 0.778
     },
     "unclear": {
       "n": 3,
@@ -118,9 +118,9 @@
       "accuracy": 0.0
     },
     "notFound": {
-      "n": 23,
-      "correct": 23,
-      "accuracy": 1.0
+      "n": 34,
+      "correct": 32,
+      "accuracy": 0.941
     }
   },
   "validatorDowngradeRate": {
@@ -133,20 +133,20 @@
   },
   "latencyMS": {
     "identityMS": {
-      "p50": 908,
-      "p95": 1345
+      "p50": 937,
+      "p95": 1292
     },
     "eligibilityMS": {
-      "p50": 957,
-      "p95": 1086
+      "p50": 954,
+      "p95": 1083
     },
     "requirementsMS": {
       "p50": 783,
-      "p95": 927
+      "p95": 1098
     },
     "totalMS": {
-      "p50": null,
-      "p95": null
+      "p50": 2764,
+      "p95": 3026
     }
   },
   "failures": []
