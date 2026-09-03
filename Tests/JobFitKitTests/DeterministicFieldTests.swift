@@ -109,3 +109,33 @@ struct SourceGroundingTests {
         #expect(kept == ["We work in Python and PostgreSQL."])
     }
 }
+
+@Suite("Salary period")
+struct SalaryPeriodTests {
+    @Test("reads the period the posting writes", arguments: [
+        ("$141K/yr - $184K/yr", SalaryPeriod.yearly),
+        ("120,000 - 160,000 USD per year", SalaryPeriod.yearly),
+        ("Salary: 90,000 - 110,000 annually", SalaryPeriod.yearly),
+        ("Rp 15.000.000 - 20.000.000 per bulan", SalaryPeriod.monthly),
+        ("Gaji 8.000.000 - 12.000.000 / bulan", SalaryPeriod.monthly),
+        ("$45 - $60 per hour", SalaryPeriod.hourly),
+        ("$50-$70/hr", SalaryPeriod.hourly),
+    ])
+    func period(_ text: String, _ expected: SalaryPeriod) {
+        #expect(DeterministicExtractor.salaryPeriod(in: text) == expected)
+    }
+
+    /// A figure with no stated period stays unspecified. Assuming yearly would silently
+    /// turn an Indonesian monthly salary into an impossible number.
+    @Test("a period that is not written is not guessed")
+    func unstated() {
+        #expect(DeterministicExtractor.salaryPeriod(in: "Salary range 120,000 - 160,000") == .unspecified)
+    }
+
+    @Test("no salary means no period")
+    func noSalary() {
+        let fields = DeterministicExtractor.extract(from: "Competitive pay, reviewed annually.")
+        #expect(fields.salaryMin == nil)
+        #expect(fields.salaryPeriod == .unspecified)
+    }
+}

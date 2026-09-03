@@ -7,6 +7,7 @@ public struct DeterministicFields: Sendable {
     public let salaryMin: Int?
     public let salaryMax: Int?
     public let currency: String?
+    public let salaryPeriod: SalaryPeriod
     public let applyDeadline: String?
     public let applyURL: String?
 }
@@ -23,6 +24,7 @@ public enum DeterministicExtractor {
             salaryMin: min,
             salaryMax: max,
             currency: currency,
+            salaryPeriod: min == nil ? .unspecified : salaryPeriod(in: text),
             applyDeadline: deadline(in: text),
             applyURL: firstURL(in: text)
         )
@@ -60,6 +62,23 @@ public enum DeterministicExtractor {
             number *= 1000
         }
         return number
+    }
+
+    /// Postings state the period next to the figure: "$141K/yr", "Rp 15.000.000 per bulan".
+    /// Recorded as written, never converted (brief 0.1).
+    static func salaryPeriod(in text: String) -> SalaryPeriod {
+        let patterns: [(SalaryPeriod, String)] = [
+            (.hourly, #"(?:/\s*|per\s+|an?\s+)(?:hour|hr|jam)\b"#),
+            (.daily, #"(?:/\s*|per\s+|an?\s+)(?:day|hari)\b"#),
+            (.weekly, #"(?:/\s*|per\s+|an?\s+)(?:week|wk|minggu)\b"#),
+            (.monthly, #"(?:/\s*|per\s+|an?\s+)(?:month|mo|bulan)\b|\bmonthly\b|\bbulanan\b"#),
+            (.yearly, #"(?:/\s*|per\s+|an?\s+)(?:year|yr|annum|tahun)\b|\b(?:annual(?:ly)?|yearly|tahunan|p\.a\.)\b"#),
+        ]
+        for (period, pattern) in patterns
+        where text.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil {
+            return period
+        }
+        return .unspecified
     }
 
     private static func detectCurrency(in text: String) -> String? {

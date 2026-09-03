@@ -60,8 +60,9 @@
   <section id="viewer"></section>
   <section id="form">
     <div class="banner">
-      Leave a field empty when the posting does not state it. Empty is a valid label
-      meaning "not found" - do not guess. This tool never pre-fills anything.
+      Leave a field empty when the posting does not state it. Empty is a valid label meaning
+      "not found" - do not guess, and do not convert. Copy the figures and the period as the
+      posting writes them. This tool never pre-fills anything.
     </div>
     <div id="fields"></div>
 
@@ -70,13 +71,20 @@
       <label for="deceptive" style="margin:0">Deceptive case</label>
     </div>
     <div class="hint">
-      Tick when eligibility cannot be read off keywords: globally friendly without ever saying
-      "worldwide", or titled "Remote" while hiding a work-authorization requirement in the body.
-      Reported as a separate accuracy figure.
+      Tick only when eligibility cannot be read off keywords, so that a plain text search would
+      get it wrong. Two shapes qualify: open to the whole world without ever writing "worldwide",
+      and titled "Remote" while burying a work-authorization requirement in the body. An ordinary
+      posting that states its terms plainly is not deceptive, whatever its terms are. These are
+      reported as a separate accuracy figure, so ticking them loosely blunts the measurement.
     </div>
 
     <label for="notes">Notes</label>
-    <textarea id="notes" rows="2" placeholder="Optional. Why this label was hard."></textarea>
+    <textarea id="notes" rows="2" placeholder="Optional. Leave blank unless something was genuinely hard."></textarea>
+    <div class="hint">
+      Optional, and for you rather than the system: nothing here is scored. Worth a line when a
+      field was a judgement call, when the posting contradicts itself, or when you expect the
+      model to get this one wrong. That is what you will want to read when a score looks odd.
+    </div>
 
     <label>Items</label>
     <div id="list"></div>
@@ -127,6 +135,12 @@ function renderFields() {
     el.id = "f_" + f.key;
     el.dataset.type = f.type;
     wrap.appendChild(el);
+    if (f.note) {
+      const note = document.createElement("div");
+      note.className = "hint";
+      note.textContent = f.note;
+      wrap.appendChild(note);
+    }
     host.appendChild(wrap);
   }
 }

@@ -28,6 +28,16 @@ public enum Seniority: String, Codable, Sendable, CaseIterable {
     case intern, entry, junior, mid, senior, lead, principal, unspecified
 }
 
+/// Whether a salary figure is per hour, per month, per year, and so on.
+///
+/// Without this a salary is not comparable: Indonesian postings quote monthly rupiah and
+/// international ones quote yearly dollars, and the two numbers mean nothing side by side.
+/// The period is recorded as the posting writes it and never converted, because converting
+/// means assuming how many months or hours a year the role runs (brief 0.1).
+public enum SalaryPeriod: String, Codable, Sendable, CaseIterable {
+    case hourly, daily, weekly, monthly, yearly, unspecified
+}
+
 public enum SkillClassification: String, Codable, Sendable, CaseIterable {
     case strong, partial, gap, unknown
 }

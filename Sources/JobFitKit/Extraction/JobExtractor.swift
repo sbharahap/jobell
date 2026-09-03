@@ -293,6 +293,7 @@ public struct JobExtractor: Sendable {
             "salaryMin": deterministic.salaryMin == nil ? .notFound : .confirmed,
             "salaryMax": deterministic.salaryMax == nil ? .notFound : .confirmed,
             "currency": deterministic.currency == nil ? .notFound : .confirmed,
+            "salaryPeriod": deterministic.salaryPeriod == .unspecified ? .notFound : .confirmed,
             "applyDeadline": deterministic.applyDeadline == nil ? .notFound : .confirmed,
             "applyURL": deterministic.applyURL == nil ? .notFound : .confirmed,
         ]
@@ -314,6 +315,7 @@ public struct JobExtractor: Sendable {
             salaryMin: deterministic.salaryMin,
             salaryMax: deterministic.salaryMax,
             currency: deterministic.currency,
+            salaryPeriod: deterministic.salaryPeriod,
             applyDeadline: deterministic.applyDeadline,
             requiredSkills: requirements.requiredSkills,
             preferredSkills: requirements.preferredSkills,

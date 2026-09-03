@@ -67,9 +67,15 @@ Progress saves on every "Save & next", so you can label ten and come back later.
 is a valid label meaning the posting does not state it. The tool never pre-fills anything from
 OCR or a model: the labels have to be independent of the system being measured.
 
-Tick **Deceptive case** when eligibility cannot be read off keywords, either globally open
-without ever saying "worldwide", or titled "Remote" while burying a work-authorization
-requirement. Those are scored separately.
+Salary figures are recorded with the period the posting writes, monthly or yearly or hourly, and
+never converted. Indonesian postings quote monthly rupiah and international ones quote yearly
+dollars; without the period the two numbers cannot be compared, and converting one into the other
+means assuming how many months a year the role runs.
+
+Tick **Deceptive case** only when eligibility cannot be read off keywords, so a plain text search
+would get it wrong: open to the whole world without ever writing "worldwide", or titled "Remote"
+while burying a work-authorization requirement. A posting that states its terms plainly is not
+deceptive whatever those terms are. Scored separately, so ticking loosely blunts the measurement.
 
 ## Run the eval
 

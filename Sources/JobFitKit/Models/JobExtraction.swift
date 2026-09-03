@@ -17,6 +17,8 @@ public struct JobExtraction: Codable, Sendable {
     public var salaryMin: Int?
     public var salaryMax: Int?
     public var currency: String?
+    /// Never converted between periods. See `SalaryPeriod`.
+    public var salaryPeriod: SalaryPeriod
     /// ISO-8601 date. Usually nil: most remote postings are rolling. Never guessed (brief 13).
     public var applyDeadline: String?
     public var requiredSkills: [String]

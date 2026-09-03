@@ -55,6 +55,14 @@
       "partial",
       "gap",
       "unknown"
+    ],
+    "SalaryPeriod": [
+      "hourly",
+      "daily",
+      "weekly",
+      "monthly",
+      "yearly",
+      "unspecified"
     ]
   },
   "labelFields": [
@@ -111,6 +119,12 @@
     {
       "key": "currency",
       "type": "text"
+    },
+    {
+      "key": "salaryPeriod",
+      "type": "enum",
+      "enum": "SalaryPeriod",
+      "note": "Record the period the posting writes. Do not convert monthly to yearly."
     },
     {
       "key": "applyDeadline",

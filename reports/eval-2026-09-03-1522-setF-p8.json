@@ -1,13 +1,13 @@
 {
   "set": "F",
-  "generatedAt": "2026-09-03T04:32:21.513034+00:00",
+  "generatedAt": "2026-09-03T08:23:17.036450+00:00",
   "promptVersion": "p8",
   "counts": {
     "labeled": 6,
     "scored": 6,
     "failed": 0,
     "guardrailRefused": 0,
-    "guardrailRetriesRecovered": 1
+    "guardrailRetriesRecovered": 0
   },
   "extractionPerField": {
     "title": {
@@ -58,6 +58,11 @@
     "currency": {
       "metric": "exact match",
       "score": 0.667,
+      "n": 6
+    },
+    "salaryPeriod": {
+      "metric": "exact match",
+      "score": 1.0,
       "n": 6
     },
     "applyDeadline": {
@@ -111,8 +116,8 @@
       "accuracy": 0.875
     },
     "notFound": {
-      "n": 31,
-      "correct": 31,
+      "n": 37,
+      "correct": 37,
       "accuracy": 1.0
     },
     "unclear": {
@@ -131,20 +136,20 @@
   },
   "latencyMS": {
     "identityMS": {
-      "p50": 983,
-      "p95": 1288
+      "p50": 1052,
+      "p95": 1308
     },
     "eligibilityMS": {
-      "p50": 957,
-      "p95": 1921
+      "p50": 994,
+      "p95": 1145
     },
     "requirementsMS": {
-      "p50": 779,
-      "p95": 1083
+      "p50": 833,
+      "p95": 1138
     },
     "totalMS": {
-      "p50": 2814,
-      "p95": 3988
+      "p50": 2948,
+      "p95": 3143
     }
   },
   "failures": []
