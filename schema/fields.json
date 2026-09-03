@@ -132,7 +132,13 @@
     },
     {
       "key": "requiredSkills",
-      "type": "list"
+      "type": "list",
+      "note": "Skills the posting states as required or a must. If the posting never separates required from preferred, put everything here and leave preferred empty."
+    },
+    {
+      "key": "preferredSkills",
+      "type": "list",
+      "note": "Only what the posting calls preferred, nice to have, a plus, or a bonus. Leave empty if it draws no such line."
     }
   ]
 }

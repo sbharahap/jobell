@@ -1,6 +1,6 @@
 {
   "set": "F",
-  "generatedAt": "2026-09-03T08:23:17.036450+00:00",
+  "generatedAt": "2026-09-03T08:33:12.611266+00:00",
   "promptVersion": "p8",
   "counts": {
     "labeled": 6,
@@ -74,6 +74,16 @@
       "metric": "set F1",
       "score": 0.649,
       "n": 6
+    },
+    "preferredSkills": {
+      "metric": "set F1",
+      "score": 1.0,
+      "n": 6
+    },
+    "allSkills": {
+      "metric": "set F1, required and preferred combined",
+      "score": 0.649,
+      "n": 6
     }
   },
   "unscoredFields": {
@@ -136,20 +146,20 @@
   },
   "latencyMS": {
     "identityMS": {
-      "p50": 1052,
-      "p95": 1308
+      "p50": 1037,
+      "p95": 1314
     },
     "eligibilityMS": {
       "p50": 994,
-      "p95": 1145
+      "p95": 1139
     },
     "requirementsMS": {
-      "p50": 833,
-      "p95": 1138
+      "p50": 824,
+      "p95": 1162
     },
     "totalMS": {
-      "p50": 2948,
-      "p95": 3143
+      "p50": 2970,
+      "p95": 3146
     }
   },
   "failures": []

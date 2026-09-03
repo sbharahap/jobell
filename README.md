@@ -67,6 +67,12 @@ Progress saves on every "Save & next", so you can label ten and come back later.
 is a valid label meaning the posting does not state it. The tool never pre-fills anything from
 OCR or a model: the labels have to be independent of the system being measured.
 
+Required and preferred skills are labeled in separate boxes, because the fit tier is computed
+from the required list alone: a skill filed on the wrong side changes the tier. When a posting
+draws no such line, put everything in required and leave preferred empty. The report scores both
+lists plus their union, so a low `requiredSkills` next to a high `allSkills` means the model
+found the right skills and split them wrongly, which is a different fix from missing them.
+
 Salary figures are recorded with the period the posting writes, monthly or yearly or hourly, and
 never converted. Indonesian postings quote monthly rupiah and international ones quote yearly
 dollars; without the period the two numbers cannot be compared, and converting one into the other

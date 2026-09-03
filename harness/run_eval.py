@@ -97,8 +97,8 @@ def run_item(label, corpus_by_id):
 # --- comparison --------------------------------------------------------------------------
 
 def predicted_value(extraction, field):
-    if field == "requiredSkills":
-        return extraction.get("requiredSkills") or []
+    if FIELD_TYPES.get(field) == "list":
+        return extraction.get(field) or []
     return extraction.get(field)
 
 
@@ -176,6 +176,21 @@ def build_report(rows, set_name):
             "score": round(hits / len(scored), 3) if scored else None,
             "n": len(scored),
         }
+
+    # Required and preferred are scored apart because brief 6 computes the fit tier from the
+    # required list alone, so moving one skill across that line changes the tier. Scoring the
+    # union as well separates the two ways this can go wrong: missing a skill entirely, versus
+    # finding it and filing it on the wrong side.
+    def union(row, key):
+        label_or_pred = row["label"]["fields"] if key == "label" else row["result"]["extraction"]
+        return (label_or_pred.get("requiredSkills") or []) + (label_or_pred.get("preferredSkills") or [])
+
+    union_scores = [list_f1(union(r, "label"), union(r, "pred")) for r in scored]
+    per_field["allSkills"] = {
+        "metric": "set F1, required and preferred combined",
+        "score": round(statistics.mean(union_scores), 3) if union_scores else None,
+        "n": len(union_scores),
+    }
 
     # Eligibility, reported on its own and split by the deceptive cases (brief 7.1, 7.2).
     def eligibility_stats(subset):
@@ -309,6 +324,10 @@ def render_markdown(report):
         lines.append(f"| {field} | {stats['metric']} | {stats['score']} | {stats['n']} |")
     for field, note in report.get("unscoredFields", {}).items():
         lines += ["", f"`{field}` is labeled but not scored. {note}"]
+
+    lines += ["", "If `allSkills` scores well above `requiredSkills`, the model is finding the "
+              "right skills but splitting required from preferred wrongly, which changes the fit "
+              "tier (brief 6). If both are low, it is missing skills outright.", ""]
 
     lines += ["", "## Confidence calibration", "",
               "Higher confidence should mean higher accuracy.", "",
