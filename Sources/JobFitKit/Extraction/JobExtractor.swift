@@ -299,7 +299,11 @@ public struct JobExtractor: Sendable {
         ]
         confidence["requiredSkills"] = listConfidence(requirements.requiredSkills, in: source)
         confidence["preferredSkills"] = listConfidence(requirements.preferredSkills, in: source)
-        confidence["responsibilities"] = requirements.responsibilities.isEmpty ? .notFound : .likely
+        // Grounded like the skill lists rather than assumed. Responsibilities are what resume
+        // tailoring reads to understand what the company actually wants done (brief 16), so an
+        // invented duty would propagate straight into a resume bullet. No hand labeling can
+        // check this - full sentences cannot be exact-matched - but grounding can (brief 0.1).
+        confidence["responsibilities"] = listConfidence(requirements.responsibilities, in: source)
 
         return JobExtraction(
             title: title,

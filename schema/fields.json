@@ -140,5 +140,11 @@
       "type": "list",
       "note": "Only what the posting calls preferred, nice to have, a plus, or a bonus. Leave empty if it draws no such line."
     }
-  ]
+  ],
+  "extractedNotLabeled": {
+    "_comment": "Fields the model produces that carry no hand label, and why. Named here so their absence from the metrics is stated rather than silent. Each is checked in code instead.",
+    "responsibilities": "Free-text sentences. Exact matching them against a hand-typed label measures paraphrasing and OCR noise, not extraction quality, and transcribing them for every posting would cost more typing than the whole rest of the form. Checked in code instead: every entry must be grounded in the posting, so an invented duty cannot reach resume tailoring. What actually measures its use is set C in phase 4.",
+    "eligibilitySignals": "Verbatim quotes. Checked in code: a quote absent from the posting is dropped before the user sees it, and a classification left without evidence is downgraded to unclear.",
+    "regionLabel": "Checked in code: a region label not found in the posting is discarded before it reaches the eligibility gate, because a fabricated region would filter out a job that is open."
+  }
 }

@@ -67,6 +67,13 @@ Progress saves on every "Save & next", so you can label ten and come back later.
 is a valid label meaning the posting does not state it. The tool never pre-fills anything from
 OCR or a model: the labels have to be independent of the system being measured.
 
+Not every extracted field is labeled. `responsibilities`, `eligibilitySignals` and `regionLabel`
+are produced by the model and checked in code instead: each entry must be traceable to the
+posting, so an invented one is dropped or downgraded before anyone sees it. They carry no hand
+label because matching free-text sentences against typed ones measures paraphrasing and OCR
+noise rather than extraction quality. The report names them so their absence from the metrics is
+stated rather than silent.
+
 Required and preferred skills are labeled in separate boxes, because the fit tier is computed
 from the required list alone: a skill filed on the wrong side changes the tier. When a posting
 draws no such line, put everything in required and leave preferred empty. The report scores both

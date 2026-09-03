@@ -1,6 +1,6 @@
 {
-  "set": "FS",
-  "generatedAt": "2026-09-03T08:33:32.029661+00:00",
+  "set": "F",
+  "generatedAt": "2026-09-03T08:48:10.203736+00:00",
   "promptVersion": "p8",
   "counts": {
     "labeled": 6,
@@ -32,7 +32,7 @@
     },
     "eligibility": {
       "metric": "exact match",
-      "score": 1.0,
+      "score": 0.833,
       "n": 6
     },
     "employmentType": {
@@ -42,7 +42,7 @@
     },
     "seniority": {
       "metric": "exact match",
-      "score": 0.833,
+      "score": 1.0,
       "n": 6
     },
     "salaryMin": {
@@ -89,14 +89,19 @@
   "unscoredFields": {
     "remoteScope": "Collected and shown in the UI, but excluded from metrics: it overlaps eligibility, which decides the outcome on its own. The rule in brief 4 still binds - never default to worldwide."
   },
+  "extractedNotLabeled": {
+    "responsibilities": "Free-text sentences. Exact matching them against a hand-typed label measures paraphrasing and OCR noise, not extraction quality, and transcribing them for every posting would cost more typing than the whole rest of the form. Checked in code instead: every entry must be grounded in the posting, so an invented duty cannot reach resume tailoring. What actually measures its use is set C in phase 4.",
+    "eligibilitySignals": "Verbatim quotes. Checked in code: a quote absent from the posting is dropped before the user sees it, and a classification left without evidence is downgraded to unclear.",
+    "regionLabel": "Checked in code: a region label not found in the posting is discarded before it reaches the eligibility gate, because a fabricated region would filter out a job that is open."
+  },
   "eligibility": {
     "overall": {
       "n": 6,
-      "accuracy": 1.0
+      "accuracy": 0.833
     },
     "deceptiveCases": {
       "n": 3,
-      "accuracy": 1.0
+      "accuracy": 0.667
     },
     "straightforwardCases": {
       "n": 3,
@@ -108,7 +113,7 @@
     },
     "confusion": {
       "needsWorkAuthorization -> needsWorkAuthorization": 1,
-      "openWorldwide -> openWorldwide": 1,
+      "openWorldwide -> regionLocked": 1,
       "regionLocked -> regionLocked": 2,
       "unclear -> unclear": 1,
       "worldwideWithConstraints -> worldwideWithConstraints": 1
@@ -117,17 +122,17 @@
   "confidenceCalibration": {
     "confirmed": {
       "n": 26,
-      "correct": 20,
-      "accuracy": 0.769
+      "correct": 19,
+      "accuracy": 0.731
     },
     "likely": {
-      "n": 9,
+      "n": 8,
       "correct": 7,
-      "accuracy": 0.778
+      "accuracy": 0.875
     },
     "notFound": {
-      "n": 36,
-      "correct": 36,
+      "n": 37,
+      "correct": 37,
       "accuracy": 1.0
     },
     "unclear": {
@@ -146,24 +151,20 @@
   },
   "latencyMS": {
     "identityMS": {
-      "p50": 1035,
-      "p95": 1115
+      "p50": 1036,
+      "p95": 1291
     },
     "eligibilityMS": {
-      "p50": 1005,
-      "p95": 1128
+      "p50": 997,
+      "p95": 1134
     },
     "requirementsMS": {
-      "p50": 830,
-      "p95": 1189
+      "p50": 829,
+      "p95": 1143
     },
     "totalMS": {
-      "p50": 2882,
-      "p95": 3152
-    },
-    "ocrMS": {
-      "p50": 274,
-      "p95": 340
+      "p50": 2954,
+      "p95": 3156
     }
   },
   "failures": []

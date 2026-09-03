@@ -268,6 +268,8 @@ def build_report(rows, set_name):
         },
         "extractionPerField": per_field,
         "unscoredFields": {f["key"]: f.get("note", "") for f in UNSCORED_FIELDS},
+        "extractedNotLabeled": {k: v for k, v in SCHEMA.get("extractedNotLabeled", {}).items()
+                                if not k.startswith("_")},
         "eligibility": {
             "overall": eligibility_stats(scored),
             "deceptiveCases": eligibility_stats(deceptive),
@@ -324,6 +326,12 @@ def render_markdown(report):
         lines.append(f"| {field} | {stats['metric']} | {stats['score']} | {stats['n']} |")
     for field, note in report.get("unscoredFields", {}).items():
         lines += ["", f"`{field}` is labeled but not scored. {note}"]
+    extracted = report.get("extractedNotLabeled", {})
+    if extracted:
+        lines += ["", "### Extracted but not labeled", "",
+                  "These are produced by the model and checked in code rather than against a "
+                  "hand label. Listed so their absence from the table above is stated, not silent.", ""]
+        lines += [f"- **{k}**: {v}" for k, v in extracted.items()]
 
     lines += ["", "If `allSkills` scores well above `requiredSkills`, the model is finding the "
               "right skills but splitting required from preferred wrongly, which changes the fit "
