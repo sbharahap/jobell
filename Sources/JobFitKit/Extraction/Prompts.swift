@@ -1,4 +1,5 @@
 import Foundation
+import FoundationModels
 
 /// Prompt text, versioned. Every eval report records `Prompts.version` so a change in the
 /// numbers can be traced back to a change in the prompt (brief 7.3).
@@ -99,6 +100,16 @@ public enum Prompts {
     label from the title or location line alone. A posting may be written in more than one \
     language; read all of it.
     """
+
+    /// Lets the CLI report the token budget of every stage for a real posting, so an input that
+    /// is close to the limit can be spotted before it is labeled rather than after it fails.
+    public static func debugStages(for source: String) -> [(String, String, String, GenerationSchema)] {
+        [
+            ("identity", identity, postingPayload(source), JobIdentityDraft.generationSchema),
+            ("eligibility", eligibility, eligibilityPayload(source), JobEligibilityDraft.generationSchema),
+            ("requirements", requirements, postingPayload(source), JobRequirementsDraft.generationSchema),
+        ]
+    }
 
     public static var debugEligibilityInstructions: String { eligibility }
     public static var debugEligibilityReadingGuide: String { eligibilityReadingGuide }

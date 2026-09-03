@@ -6,6 +6,7 @@ public enum ExtractionError: Error, LocalizedError {
     case inputTooShort(Int)
     case generationFailed(stage: String, underlying: String)
     case guardrailRefused(stage: String, attempts: Int)
+    case tooLongForContext(stage: String, used: Int, contextSize: Int)
 
     public var errorDescription: String? {
         switch self {
@@ -16,6 +17,8 @@ public enum ExtractionError: Error, LocalizedError {
         case .generationFailed(let stage, let underlying):
             // Brief 10: report model failures honestly rather than returning an empty result.
             return "The model failed during \(stage): \(underlying)"
+        case .tooLongForContext(let stage, let used, let contextSize):
+            return "This posting needs about \(used) tokens for \(stage), and the on-device model has \(contextSize) to work with. Nothing was analysed: cutting the posting short would risk dropping a work-authorization requirement in the closing lines. Try fewer screenshots covering just the job description, or paste the posting text without the page furniture."
         case .guardrailRefused(let stage, let attempts):
             return "The on-device safety system declined to process this posting during \(stage), after \(attempts) attempts. Nothing was extracted for that stage. This is a limit of the model, not a judgement about the job."
         }
@@ -109,6 +112,23 @@ public struct JobExtractor: Sendable {
         )
     }
 
+    /// Refuses a prompt that will not fit rather than letting it be truncated (brief 10).
+    static func assertFits(
+        _ stage: String,
+        _ instructions: String,
+        _ prompt: String,
+        _ schema: GenerationSchema
+    ) async throws {
+        guard let estimate = await ContextBudget.estimate(
+            instructions: instructions, prompt: prompt, schema: schema
+        ) else { return }
+        guard estimate.fits else {
+            throw ExtractionError.tooLongForContext(
+                stage: stage, used: estimate.used, contextSize: estimate.contextSize
+            )
+        }
+    }
+
     public static func assertModelAvailable() throws {
         switch SystemLanguageModel.default.availability {
         case .available:
@@ -127,27 +147,33 @@ public struct JobExtractor: Sendable {
     private static let extractionOptions = GenerationOptions(temperature: 0.0)
 
     private func runIdentity(source: String) async throws -> JobIdentityDraft {
+        let prompt = Prompts.postingPayload(source)
+        try await Self.assertFits("identity", Prompts.identity, prompt, JobIdentityDraft.generationSchema)
         let session = LanguageModelSession(instructions: Prompts.identity)
         return try await session.respond(
-            to: Prompts.postingPayload(source),
+            to: prompt,
             generating: JobIdentityDraft.self,
             options: Self.extractionOptions
         ).content
     }
 
     private func runEligibility(source: String) async throws -> JobEligibilityDraft {
+        let prompt = Prompts.eligibilityPayload(source)
+        try await Self.assertFits("eligibility", Prompts.eligibility, prompt, JobEligibilityDraft.generationSchema)
         let session = LanguageModelSession(instructions: Prompts.eligibility)
         return try await session.respond(
-            to: Prompts.eligibilityPayload(source),
+            to: prompt,
             generating: JobEligibilityDraft.self,
             options: Self.extractionOptions
         ).content
     }
 
     private func runRequirements(source: String) async throws -> JobRequirementsDraft {
+        let prompt = Prompts.postingPayload(source)
+        try await Self.assertFits("requirements", Prompts.requirements, prompt, JobRequirementsDraft.generationSchema)
         let session = LanguageModelSession(instructions: Prompts.requirements)
         return try await session.respond(
-            to: Prompts.postingPayload(source),
+            to: prompt,
             generating: JobRequirementsDraft.self,
             options: Self.extractionOptions
         ).content

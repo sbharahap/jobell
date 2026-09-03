@@ -40,6 +40,22 @@ if args.count == 3, args[1] == "--eligibility-only" {
     exit(0)
 }
 
+if args.count >= 3, args[1] == "--budget" {
+    var inputs: [String] = []
+    for a in args.dropFirst(2) { if a.hasPrefix("--") { break }; inputs.append(a) }
+    let text = inputs[0].hasSuffix(".txt")
+        ? (try String(contentsOfFile: inputs[0], encoding: .utf8))
+        : (try await ScreenshotOCR.recognizeText(at: inputs.map { URL(fileURLWithPath: $0) }))
+    for (stage, instructions, prompt, schema) in Prompts.debugStages(for: text) {
+        if let e = await ContextBudget.estimate(instructions: instructions, prompt: prompt, schema: schema) {
+            print("\(stage): instructions=\(e.instructions) prompt=\(e.prompt) schema=\(e.schema) used=\(e.used)/\(e.contextSize) fits=\(e.fits)")
+        } else {
+            print("\(stage): token counting unavailable on this OS")
+        }
+    }
+    exit(0)
+}
+
 if args.count == 2, args[1] == "--prompts" {
     print("=== INSTRUCTIONS ===")
     print(Prompts.debugEligibilityInstructions)

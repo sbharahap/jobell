@@ -94,7 +94,17 @@ produced them. Re-run after any prompt change and keep both files: the trend is 
 ./.build/debug/jobfit-eval --image screenshot.png
 ./.build/debug/jobfit-eval --image page1.png page2.png page3.png   # a carousel
 ./.build/debug/jobfit-eval --ocr screenshot.png                    # OCR only
+./.build/debug/jobfit-eval --budget page1.png page2.png            # token budget per stage
 ```
+
+## Context limits
+
+The on-device context window is 4096 tokens, shared between the prompt and the answer. A long
+carousel can approach it, so every stage checks its budget before sending and refuses a posting
+that will not fit, naming the numbers. It does not truncate: the closing lines of a posting are
+where work-authorization requirements live, so a shortened posting would not merely be
+incomplete, it would be wrong in the way that matters most. Use `--budget` to see the numbers for
+a specific posting.
 
 ## Attribution
 
