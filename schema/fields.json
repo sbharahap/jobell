@@ -1,28 +1,124 @@
 {
   "_comment": "Single source of truth for enum vocabularies. Swift enums are asserted against this file by JobFitKitTests/SchemaParityTests.swift. The labeler and the eval harness read it directly. Never edit one side alone.",
   "enums": {
-    "Confidence": ["confirmed", "likely", "unclear", "notFound"],
-    "WorkplaceType": ["remote", "hybrid", "onsite"],
-    "RemoteScope": ["worldwide", "country", "region", "unspecified"],
-    "EmploymentType": ["fullTime", "partTime", "contract", "internship", "temporary", "unspecified"],
-    "Seniority": ["intern", "junior", "mid", "senior", "lead", "principal", "unspecified"],
-    "WorkEligibility": ["openWorldwide", "worldwideWithConstraints", "regionLocked", "needsWorkAuthorization", "unclear"],
-    "FitTier": ["strongFit", "stretchFit", "notReady", "needsReview", "filteredOut"],
-    "SkillClassification": ["strong", "partial", "gap", "unknown"]
+    "Confidence": [
+      "confirmed",
+      "likely",
+      "unclear",
+      "notFound"
+    ],
+    "WorkplaceType": [
+      "remote",
+      "hybrid",
+      "onsite"
+    ],
+    "RemoteScope": [
+      "worldwide",
+      "country",
+      "region",
+      "unspecified"
+    ],
+    "EmploymentType": [
+      "fullTime",
+      "partTime",
+      "contract",
+      "internship",
+      "temporary",
+      "unspecified"
+    ],
+    "Seniority": [
+      "intern",
+      "entry",
+      "junior",
+      "mid",
+      "senior",
+      "lead",
+      "principal",
+      "unspecified"
+    ],
+    "WorkEligibility": [
+      "openWorldwide",
+      "worldwideWithConstraints",
+      "regionLocked",
+      "needsWorkAuthorization",
+      "unclear"
+    ],
+    "FitTier": [
+      "strongFit",
+      "stretchFit",
+      "notReady",
+      "needsReview",
+      "filteredOut"
+    ],
+    "SkillClassification": [
+      "strong",
+      "partial",
+      "gap",
+      "unknown"
+    ]
   },
   "labelFields": [
-    {"key": "title",          "type": "text",     "required": true},
-    {"key": "company",        "type": "text",     "required": true},
-    {"key": "workplaceType",  "type": "enum",     "enum": "WorkplaceType"},
-    {"key": "remoteScope",    "type": "enum",     "enum": "RemoteScope"},
-    {"key": "country",        "type": "text"},
-    {"key": "eligibility",    "type": "enum",     "enum": "WorkEligibility", "required": true},
-    {"key": "employmentType", "type": "enum",     "enum": "EmploymentType"},
-    {"key": "seniority",      "type": "enum",     "enum": "Seniority"},
-    {"key": "salaryMin",      "type": "int"},
-    {"key": "salaryMax",      "type": "int"},
-    {"key": "currency",       "type": "text"},
-    {"key": "applyDeadline",  "type": "isodate"},
-    {"key": "requiredSkills", "type": "list"}
+    {
+      "key": "title",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "company",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "workplaceType",
+      "type": "enum",
+      "enum": "WorkplaceType"
+    },
+    {
+      "key": "remoteScope",
+      "type": "enum",
+      "enum": "RemoteScope",
+      "scored": false,
+      "note": "Collected and shown in the UI, but excluded from metrics: it overlaps eligibility, which decides the outcome on its own. The rule in brief 4 still binds - never default to worldwide."
+    },
+    {
+      "key": "country",
+      "type": "text"
+    },
+    {
+      "key": "eligibility",
+      "type": "enum",
+      "enum": "WorkEligibility",
+      "required": true
+    },
+    {
+      "key": "employmentType",
+      "type": "enum",
+      "enum": "EmploymentType"
+    },
+    {
+      "key": "seniority",
+      "type": "enum",
+      "enum": "Seniority"
+    },
+    {
+      "key": "salaryMin",
+      "type": "int"
+    },
+    {
+      "key": "salaryMax",
+      "type": "int"
+    },
+    {
+      "key": "currency",
+      "type": "text"
+    },
+    {
+      "key": "applyDeadline",
+      "type": "isodate"
+    },
+    {
+      "key": "requiredSkills",
+      "type": "list"
+    }
   ]
 }

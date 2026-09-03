@@ -24,7 +24,7 @@ enum GenEmploymentType: String, CaseIterable {
 
 @Generable
 enum GenSeniority: String, CaseIterable {
-    case intern, junior, mid, senior, lead, principal, unspecified
+    case intern, entry, junior, mid, senior, lead, principal, unspecified
 }
 
 @Generable

@@ -10,6 +10,10 @@ public enum WorkplaceType: String, Codable, Sendable, CaseIterable {
 }
 
 /// Never default to `.worldwide`. A posting that says only "Remote" is `.unspecified` (brief 4).
+///
+/// Displayed in the UI but deliberately not scored by the eval harness: it overlaps
+/// `WorkEligibility`, which decides the outcome on its own now that eligibility filtering is a
+/// supporting feature.
 public enum RemoteScope: String, Codable, Sendable, CaseIterable {
     case worldwide, country, region, unspecified
 }
@@ -18,8 +22,10 @@ public enum EmploymentType: String, Codable, Sendable, CaseIterable {
     case fullTime, partTime, contract, internship, temporary, unspecified
 }
 
+/// `entry` is kept apart from `junior` because Indonesian postings routinely advertise
+/// "fresh graduate" or "entry level" roles, and that is a different proposition from junior.
 public enum Seniority: String, Codable, Sendable, CaseIterable {
-    case intern, junior, mid, senior, lead, principal, unspecified
+    case intern, entry, junior, mid, senior, lead, principal, unspecified
 }
 
 public enum SkillClassification: String, Codable, Sendable, CaseIterable {

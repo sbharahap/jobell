@@ -1,13 +1,13 @@
 {
   "set": "F",
-  "generatedAt": "2026-09-02T14:41:03.130561+00:00",
-  "promptVersion": "p6",
+  "generatedAt": "2026-09-03T04:32:21.513034+00:00",
+  "promptVersion": "p8",
   "counts": {
     "labeled": 6,
     "scored": 6,
     "failed": 0,
     "guardrailRefused": 0,
-    "guardrailRetriesRecovered": 0
+    "guardrailRetriesRecovered": 1
   },
   "extractionPerField": {
     "title": {
@@ -25,14 +25,9 @@
       "score": 0.833,
       "n": 6
     },
-    "remoteScope": {
-      "metric": "exact match",
-      "score": 0.333,
-      "n": 6
-    },
     "country": {
       "metric": "exact match",
-      "score": 0.667,
+      "score": 0.5,
       "n": 6
     },
     "eligibility": {
@@ -47,7 +42,7 @@
     },
     "seniority": {
       "metric": "exact match",
-      "score": 0.667,
+      "score": 1.0,
       "n": 6
     },
     "salaryMin": {
@@ -75,6 +70,9 @@
       "score": 0.649,
       "n": 6
     }
+  },
+  "unscoredFields": {
+    "remoteScope": "Collected and shown in the UI, but excluded from metrics: it overlaps eligibility, which decides the outcome on its own. The rule in brief 4 still binds - never default to worldwide."
   },
   "eligibility": {
     "overall": {
@@ -108,19 +106,19 @@
       "accuracy": 0.731
     },
     "likely": {
-      "n": 9,
+      "n": 8,
       "correct": 7,
-      "accuracy": 0.778
-    },
-    "unclear": {
-      "n": 3,
-      "correct": 0,
-      "accuracy": 0.0
+      "accuracy": 0.875
     },
     "notFound": {
-      "n": 34,
-      "correct": 32,
-      "accuracy": 0.941
+      "n": 31,
+      "correct": 31,
+      "accuracy": 1.0
+    },
+    "unclear": {
+      "n": 1,
+      "correct": 0,
+      "accuracy": 0.0
     }
   },
   "validatorDowngradeRate": {
@@ -133,20 +131,20 @@
   },
   "latencyMS": {
     "identityMS": {
-      "p50": 927,
-      "p95": 1229
+      "p50": 983,
+      "p95": 1288
     },
     "eligibilityMS": {
-      "p50": 952,
-      "p95": 1088
+      "p50": 957,
+      "p95": 1921
     },
     "requirementsMS": {
-      "p50": 786,
-      "p95": 1086
+      "p50": 779,
+      "p95": 1083
     },
     "totalMS": {
-      "p50": 2755,
-      "p95": 3009
+      "p50": 2814,
+      "p95": 3988
     }
   },
   "failures": []

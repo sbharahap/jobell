@@ -28,7 +28,14 @@ public enum Prompts {
     ///   so both are now told to answer unspecified when the posting is silent. `requiredSkills`
     ///   scored 0.095 because the model copied requirement sentences ("4+ years backend
     ///   experience") instead of naming skills, so that instruction now asks for names.
-    public static let version = "p6"
+    /// - p7 adds the `entry` seniority level and tells the model how it differs from `junior`.
+    ///   Indonesian postings commonly advertise "fresh graduate" and "entry level" roles, and
+    ///   folding those into `junior` would lose a distinction the user cares about.
+    /// - p8 repairs two seniority faults the p7 run exposed. Offering `entry` made it attractive
+    ///   on postings that name no level at all, and p6's "do not infer a level from years of
+    ///   experience" had been over-applied to the title as well, so "Senior Backend Engineer"
+    ///   came back `unspecified`. A level word in the title is the posting stating the level.
+    public static let version = "p8"
 
     static func postingPayload(_ source: String) -> String {
         "JOB POSTING:\n\n\(source)"
@@ -45,9 +52,14 @@ public enum Prompts {
     says only "Remote" is unspecified. Never answer worldwide just because the job is remote.
     - country is the country the posting names for the role, not the address in a company \
     boilerplate footer.
-    - employmentType and seniority are unspecified unless the posting states them. Do not infer \
-    fullTime from the absence of any other wording, and do not infer a seniority level from how \
-    many years of experience are asked for.
+    - employmentType is unspecified unless the posting states it. Do not infer fullTime from the \
+    absence of any other wording.
+    - seniority comes from a level the posting names. A level word in the job title counts: \
+    "Senior Backend Engineer" is senior, "Lead Designer" is lead. So does a stated level in the \
+    body, such as calling the role entry level or inviting fresh graduates, which in an \
+    Indonesian posting may read "lulusan baru".
+    - If no level is named anywhere, seniority is unspecified. A number of years of experience \
+    is not a level: "5+ years of experience" on its own is unspecified, not senior.
     """
 
     /// Label definitions only. Everything about *how* to read stays in `eligibilityReadingGuide`

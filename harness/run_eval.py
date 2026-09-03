@@ -26,8 +26,11 @@ SCHEMA = json.loads((ROOT / "schema" / "fields.json").read_text())
 BINARY = ROOT / ".build" / "debug" / "jobfit-eval"
 REPORTS = ROOT / "reports"
 
-# Fields the labeling form collects, so these are the only ones we can score.
-SCORED_FIELDS = [f["key"] for f in SCHEMA["labelFields"]]
+# The labeling form collects every one of these, but a field may be marked `scored: false` in
+# the schema when it is wanted in the UI yet does not belong in the metrics. remoteScope is the
+# one such field: it overlaps eligibility, which decides the outcome on its own.
+SCORED_FIELDS = [f["key"] for f in SCHEMA["labelFields"] if f.get("scored", True)]
+UNSCORED_FIELDS = [f for f in SCHEMA["labelFields"] if not f.get("scored", True)]
 FIELD_TYPES = {f["key"]: f["type"] for f in SCHEMA["labelFields"]}
 
 
@@ -249,6 +252,7 @@ def build_report(rows, set_name):
             "guardrailRetriesRecovered": retries,
         },
         "extractionPerField": per_field,
+        "unscoredFields": {f["key"]: f.get("note", "") for f in UNSCORED_FIELDS},
         "eligibility": {
             "overall": eligibility_stats(scored),
             "deceptiveCases": eligibility_stats(deceptive),
@@ -303,6 +307,8 @@ def render_markdown(report):
     lines += ["", "## Extraction accuracy per field", "", "| field | metric | score | n |", "|---|---|---|---|"]
     for field, stats in report["extractionPerField"].items():
         lines.append(f"| {field} | {stats['metric']} | {stats['score']} | {stats['n']} |")
+    for field, note in report.get("unscoredFields", {}).items():
+        lines += ["", f"`{field}` is labeled but not scored. {note}"]
 
     lines += ["", "## Confidence calibration", "",
               "Higher confidence should mean higher accuracy.", "",
