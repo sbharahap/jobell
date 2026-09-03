@@ -114,7 +114,25 @@ produced them. Re-run after any prompt change and keep both files: the trend is 
 ./.build/debug/jobfit-eval --image page1.png page2.png page3.png   # a carousel
 ./.build/debug/jobfit-eval --ocr screenshot.png                    # OCR only
 ./.build/debug/jobfit-eval --budget page1.png page2.png            # token budget per stage
+./.build/debug/jobfit-eval --detect page1.png page2.png            # detected language
 ```
+
+## Language
+
+The on-device model reads 23 languages and Indonesian is not one of them. It does not answer
+badly on an unsupported language, it refuses outright, so v1 covers English postings (and the
+other 22 languages the model does read). Language is detected before any model call and an
+unsupported posting is refused with a message saying so.
+
+Detection is not always certain: in the first real corpus an Indonesian posting scored 0.56 and
+an English one 0.57, so no threshold separates them. Uncertain text is attempted rather than
+blocked, and the model's own refusal is caught and reported in the same words.
+
+`--detect` prints what the detector sees for a given posting.
+
+Postings outside the supported languages are counted apart from failures in the report. They stay
+in the labeled set: they measure how much of a real corpus falls outside v1, and they become
+usable if the supported languages ever widen.
 
 ## Context limits
 

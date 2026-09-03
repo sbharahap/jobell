@@ -7,6 +7,7 @@ public enum ExtractionError: Error, LocalizedError {
     case generationFailed(stage: String, underlying: String)
     case guardrailRefused(stage: String, attempts: Int)
     case tooLongForContext(stage: String, used: Int, contextSize: Int)
+    case unsupportedLanguage(detected: String, confidence: Double)
 
     public var errorDescription: String? {
         switch self {
@@ -17,6 +18,8 @@ public enum ExtractionError: Error, LocalizedError {
         case .generationFailed(let stage, let underlying):
             // Brief 10: report model failures honestly rather than returning an empty result.
             return "The model failed during \(stage): \(underlying)"
+        case .unsupportedLanguage(let detected, let confidence):
+            return "This posting appears to be written in \(detected), and the on-device model does not read that language. It supports 23 languages and refuses anything else outright, so nothing could be extracted. Detection confidence \(Int(confidence * 100))%. An English posting, or the English version of this one, will work."
         case .tooLongForContext(let stage, let used, let contextSize):
             return "This posting needs about \(used) tokens for \(stage), and the on-device model has \(contextSize) to work with. Nothing was analysed: cutting the posting short would risk dropping a work-authorization requirement in the closing lines. Try fewer screenshots covering just the job description, or paste the posting text without the page furniture."
         case .guardrailRefused(let stage, let attempts):
@@ -58,25 +61,37 @@ public struct JobExtractor: Sendable {
         }
         try Self.assertModelAvailable()
 
+        // Checked before any model call: an unsupported language is refused by the model with an
+        // opaque error part-way through, and saying so up front costs nothing and explains itself.
+        let detection = LanguageGate.detect(source)
+        guard detection.isSupported else {
+            throw ExtractionError.unsupportedLanguage(
+                detected: detection.displayName, confidence: detection.confidence
+            )
+        }
+        // Detection is not always sure: one Indonesian posting read 0.56 and one English posting
+        // read 0.57, so no threshold separates them. Uncertain text is attempted, and the model's
+        // own refusal is caught in `withGuardrailRetry` and reported in the same words.
+
         var timings = Timings()
         var retries = 0
 
         let (identity, identityMS) = try await timed("identity") {
-            try await withGuardrailRetry("identity", retries: &retries) {
+            try await withGuardrailRetry("identity", retries: &retries, detection: detection) {
                 try await runIdentity(source: source)
             }
         }
         timings.identityMS = identityMS
 
         let (eligibility, eligibilityMS) = try await timed("eligibility") {
-            try await withGuardrailRetry("eligibility", retries: &retries) {
+            try await withGuardrailRetry("eligibility", retries: &retries, detection: detection) {
                 try await runEligibility(source: source)
             }
         }
         timings.eligibilityMS = eligibilityMS
 
         let (requirements, requirementsMS) = try await timed("requirements") {
-            try await withGuardrailRetry("requirements", retries: &retries) {
+            try await withGuardrailRetry("requirements", retries: &retries, detection: detection) {
                 try await runRequirements(source: source)
             }
         }
@@ -188,6 +203,7 @@ public struct JobExtractor: Sendable {
     private func withGuardrailRetry<T>(
         _ stage: String,
         retries: inout Int,
+        detection: LanguageGate.Detection,
         _ work: () async throws -> T
     ) async throws -> T {
         var lastError: Error?
@@ -197,6 +213,15 @@ public struct JobExtractor: Sendable {
             } catch let error where Self.isGuardrailRefusal(error) {
                 lastError = error
                 if attempt < Self.maxGuardrailAttempts { retries += 1 }
+            } catch let error as LanguageModelSession.GenerationError {
+                // The gate above only refuses when detection was confident, so a refusal can
+                // still arrive here on text the detector was unsure about. Same message either way.
+                if case .unsupportedLanguageOrLocale = error {
+                    throw ExtractionError.unsupportedLanguage(
+                        detected: detection.displayName, confidence: detection.confidence
+                    )
+                }
+                throw ExtractionError.generationFailed(stage: stage, underlying: String(describing: error))
             } catch {
                 throw ExtractionError.generationFailed(stage: stage, underlying: String(describing: error))
             }

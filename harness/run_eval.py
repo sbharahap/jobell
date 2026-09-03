@@ -151,7 +151,12 @@ def percentile(values, p):
 
 def build_report(rows, set_name):
     scored = [r for r in rows if r["result"].get("ok")]
-    failures = [r for r in rows if not r["result"].get("ok")]
+    # Postings in a language the model cannot read are reported apart from genuine failures.
+    # They are not the pipeline going wrong, they are a stated limit of the model, and folding
+    # them into the failure count would hide how much of a real corpus falls outside it.
+    outOfScope = [r for r in rows if not r["result"].get("ok")
+                  and "does not read that language" in (r["result"].get("error") or "")]
+    failures = [r for r in rows if not r["result"].get("ok") and r not in outOfScope]
 
     per_field = {}
     for field in SCORED_FIELDS:
@@ -262,6 +267,7 @@ def build_report(rows, set_name):
         "counts": {
             "labeled": len(rows),
             "scored": len(scored),
+            "outOfScopeLanguage": len(outOfScope),
             "failed": len(failures),
             "guardrailRefused": len(guardrail_failures),
             "guardrailRetriesRecovered": retries,
@@ -289,6 +295,7 @@ def build_report(rows, set_name):
         },
         "latencyMS": latency,
         "failures": [{"itemID": r["result"].get("itemID"), "error": r["result"].get("error")} for r in failures],
+        "outOfScope": [{"itemID": r["result"].get("itemID"), "error": r["result"].get("error")} for r in outOfScope],
     }
 
 
@@ -299,6 +306,7 @@ def render_markdown(report):
         f"- generated: {report['generatedAt']}",
         f"- prompt version: `{report['promptVersion']}`",
         f"- labeled items: {report['counts']['labeled']}, scored: {report['counts']['scored']}, "
+        f"out of scope by language: {report['counts']['outOfScopeLanguage']}, "
         f"failed: {report['counts']['failed']}",
         f"- guardrail refusals: {report['counts']['guardrailRefused']}, "
         f"retries that recovered: {report['counts']['guardrailRetriesRecovered']}",
@@ -353,6 +361,14 @@ def render_markdown(report):
     lines += ["", "## Latency (ms)", "", "| stage | p50 | p95 |", "|---|---|---|"]
     for stage, value in report["latencyMS"].items():
         lines.append(f"| {stage} | {value['p50']} | {value['p95']} |")
+
+    if report.get("outOfScope"):
+        lines += ["", "## Outside the model's languages", "",
+                  "Labeled, but the on-device model does not read the language they are written "
+                  "in, so it refuses them outright. Not counted as failures and not scored above. "
+                  "They stay in the set: they are evidence of how much of a real corpus falls "
+                  "outside v1, and they become usable if the supported languages ever widen.", ""]
+        lines += [f"- `{f['itemID']}`" for f in report["outOfScope"]]
 
     if report["failures"]:
         lines += ["", "## Failures", ""]

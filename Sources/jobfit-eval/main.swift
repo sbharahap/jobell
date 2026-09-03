@@ -40,6 +40,17 @@ if args.count == 3, args[1] == "--eligibility-only" {
     exit(0)
 }
 
+if args.count >= 3, args[1] == "--detect" {
+    var inputs: [String] = []
+    for a in args.dropFirst(2) { if a.hasPrefix("--") { break }; inputs.append(a) }
+    let text = inputs[0].hasSuffix(".txt")
+        ? (try String(contentsOfFile: inputs[0], encoding: .utf8))
+        : (try await ScreenshotOCR.recognizeText(at: inputs.map { URL(fileURLWithPath: $0) }))
+    let d = LanguageGate.detect(text)
+    print("detected=\(d.displayName) code=\(d.languageCode ?? "-") confidence=\(String(format: "%.2f", d.confidence)) supported=\(d.isSupported)")
+    exit(0)
+}
+
 if args.count >= 3, args[1] == "--budget" {
     var inputs: [String] = []
     for a in args.dropFirst(2) { if a.hasPrefix("--") { break }; inputs.append(a) }
