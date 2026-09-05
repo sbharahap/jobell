@@ -24,8 +24,12 @@ public enum EmploymentType: String, Codable, Sendable, CaseIterable {
 
 /// `entry` is kept apart from `junior` because Indonesian postings routinely advertise
 /// "fresh graduate" or "entry level" roles, and that is a different proposition from junior.
+///
+/// There is no `intern` case: an internship is a kind of employment, not a level of seniority,
+/// and it is already carried by `EmploymentType.internship`. Having it in both places would let
+/// one posting be labeled two different ways (brief 4).
 public enum Seniority: String, Codable, Sendable, CaseIterable {
-    case intern, entry, junior, mid, senior, lead, principal, unspecified
+    case entry, junior, mid, senior, lead, principal, unspecified
 }
 
 /// Whether a salary figure is per hour, per month, per year, and so on.

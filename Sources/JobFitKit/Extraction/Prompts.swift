@@ -36,7 +36,10 @@ public enum Prompts {
     ///   on postings that name no level at all, and p6's "do not infer a level from years of
     ///   experience" had been over-applied to the title as well, so "Senior Backend Engineer"
     ///   came back `unspecified`. A level word in the title is the posting stating the level.
-    public static let version = "p8"
+    /// - p9 drops the `intern` seniority case to match the enum the brief now fixes. An
+    ///   internship is a kind of employment rather than a level, and it is already carried by
+    ///   `EmploymentType.internship`.
+    public static let version = "p9"
 
     static func postingPayload(_ source: String) -> String {
         "JOB POSTING:\n\n\(source)"

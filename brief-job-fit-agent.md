@@ -155,6 +155,13 @@ struct JobExtraction {
 
 Status keyakinan per-field disimpan di struktur pendamping (mis. `confidenceByField: [String: Confidence]`) atau dengan menandai field yang tidak yakin lewat konvensi nilai (`country: nil` + entri di daftar `uncertainFields`). Coding agent memilih mekanismenya; yang wajib: **keyakinan tiap field terlacak dan bisa ditampilkan di UI.** Jangan gunakan pembungkus generik untuk itu.
 
+**Nilai enum `EmploymentType` dan `Seniority`** (tidak didefinisikan di draf awal; ini nilai yang disepakati dan mengikat):
+```swift
+enum EmploymentType { case fullTime, partTime, contract, internship, temporary, unspecified }
+enum Seniority { case entry, junior, mid, senior, lead, principal, unspecified }
+```
+`unspecified` di keduanya wajib ada dan dipakai kalau posting tidak menyebutkan — konsisten dengan prinsip "jangan menebak" di seluruh brief. `entry` dipisah dari `junior` karena lowongan Indonesia sering memakai istilah "fresh graduate"/"entry level" yang berbeda rasa dari "junior".
+
 **Aturan kritis:** `remoteScope` tidak boleh di-default ke `worldwide`. Lowongan yang menulis "Remote — US only" harus menghasilkan `remoteScope: .country, country: "United States"`. Kalau posting hanya menulis "Remote" tanpa keterangan cakupan, hasilnya `.unspecified` dengan confidence `.unclear` — jangan menebak.
 
 UI wajib menampilkan field ber-confidence `.unclear` dan `.notFound` secara berbeda dari yang `.confirmed`. Ketidakpastian ditampilkan, bukan disembunyikan.
@@ -211,9 +218,11 @@ untuk setiap result:
 
 Catat setiap penurunan. Rasio penurunan itu sendiri adalah metrik — ia mengukur seberapa sering model mengklaim bukti yang tidak ada.
 
-**Tier kecocokan, bukan persentase.** Jangan hasilkan skor seperti "89%". Angka itu menyiratkan kalibrasi yang tidak bisa dibuktikan dan akan runtuh saat ditanya di interview. Gunakan:
+**Tier kecocokan, bukan persentase.** Jangan hasilkan skor seperti "89%". Angka itu menyiratkan kalibrasi yang tidak bisa dibuktikan dan akan runtuh saat ditanya di interview.
 
 **Kelayakan diperiksa lebih dulu.** Sebelum tier apa pun dihitung, cek `eligibility` (§12). Kalau nilainya `needsWorkAuthorization`, atau `regionLocked` yang tidak mencakup Indonesia (lihat aturan region konkret di §12), hasilnya langsung `filteredOut` dan skill match tidak perlu dihitung sama sekali. Untuk pengguna ini, lowongan yang butuh izin kerja asing bernilai nol betapapun cocok skill-nya.
+
+Gunakan:
 
 - `strongFit` — lolos kelayakan, semua required skill strong atau partial
 - `stretchFit` — lolos kelayakan, maksimal dua required skill berstatus gap
@@ -237,7 +246,7 @@ Ini bagian yang paling menentukan nilai proyek untuk portofolio. Jangan tunda.
 
 **Set C — red team faktualitas.** 15 lowongan yang mensyaratkan skill yang tidak kamu miliki. Digunakan untuk menguji apakah tailoring pernah menyelundupkan skill itu ke dalam draft resume.
 
-**Set D — kelayakan visa (paling penting untuk pengguna ini).** 40 lowongan dilabeli tangan dengan kelas kelayakan yang benar (§12). **Wajib memuat kasus menipu**: lowongan yang ramah global tanpa pernah menulis kata "worldwide", dan lowongan berjudul "Remote" yang menyembunyikan syarat izin kerja di badan deskripsi. Set inilah yang membuktikan filter andalanmu bekerja lewat makna, bukan kata kunci — kalau pencocokan string bisa lolos set ini, set-nya terlalu mudah.
+**Set D — kelayakan visa.** 40 lowongan dilabeli tangan dengan kelas kelayakan yang benar (§12). Karena kelayakan visa adalah fitur pendukung (bukan bintang), Set D **tidak wajib untuk DoD Phase 1** dan boleh dikerjakan belakangan (lihat §8) — Set A yang sudah memuat field `eligibility` cukup untuk mengukur kemampuan dasar. Kalau dikerjakan, **wajib memuat kasus menipu**: lowongan yang ramah global tanpa pernah menulis kata "worldwide", dan lowongan berjudul "Remote" yang menyembunyikan syarat izin kerja di badan deskripsi. Set inilah yang membuktikan filter andalanmu bekerja lewat makna, bukan kata kunci — kalau pencocokan string bisa lolos set ini, set-nya terlalu mudah.
 
 ### 7.2 Metrik
 
@@ -245,7 +254,7 @@ Ini bagian yang paling menentukan nilai proyek untuk portofolio. Jangan tunda.
 
 | Metrik | Definisi | Target awal |
 |---|---|---|
-| Akurasi ekstraksi per-field | Exact match vs label, dilaporkan per field | ~0.85 pada field wajib |
+| Akurasi ekstraksi per-field | Exact match vs label, dilaporkan per field. **`remoteScope` dikecualikan dari metrik ini** (lihat catatan di bawah) | ~0.85 pada field wajib |
 | Kalibrasi confidence | Field bertanda `confirmed` di `confidenceByField` harus lebih akurat daripada yang `unclear` | monotonik: makin yakin, makin akurat |
 | Akurasi klasifikasi skill | vs Set B | ~0.80 |
 | **Akurasi kelayakan visa** | vs Set D; laporkan terpisah untuk kasus "menipu" | **~0.90, dan recall `needsWorkAuthorization` mendekati 1.0** |
@@ -253,6 +262,8 @@ Ini bagian yang paling menentukan nilai proyek untuk portofolio. Jangan tunda.
 | Tingkat halusinasi | Skill yang muncul di draft tapi tidak ada di knowledge base, atas Set C | **0 (ini syarat keras, bukan target)** |
 | Tingkat penurunan validator | Berapa persen klaim gagal cek bukti | catat, targetkan turun |
 | Latensi | p50 dan p95 per tahap | catat |
+
+**Catatan `remoteScope` tidak diskor:** field ini tetap ada di skema (§4) dan tetap tunduk aturan "jangan pernah default ke worldwide", tapi **dikeluarkan dari perhitungan akurasi**. Alasannya: `remoteScope` dan `eligibility` mengukur konsep yang bertumpang tindih, dan sejak kelayakan visa turun jadi fitur pendukung, `eligibility` sudah cukup menjawab pertanyaan yang sebenarnya penting ("bisakah pengguna ini melamar?"). Kasus uji nyata membuktikan ini: lowongan "Remote" di header dengan syarat izin kerja US di paragraf akhir bisa diberi label `country` atau `unspecified` untuk `remoteScope` — dua-duanya bisa dibela — tapi `eligibility`-nya tetap benar menghasilkan `needsWorkAuthorization` → `filteredOut`, yang memang tujuan produknya. Jangan skor field yang ambigu labelnya sendiri; ukur field yang benar-benar menentukan keputusan pengguna.
 
 **Tingkat halusinasi harus nol, dan itu diuji secara mekanis:** ekstrak semua entitas skill dari draft resume, bandingkan dengan daftar skill yang ada di knowledge base, dan gagalkan build kalau ada yang di luar daftar.
 
@@ -373,7 +384,7 @@ Fitur bintang #2 (dilindungi, lihat §8). Menutup lingkaran dari "menemukan lowo
 
 **Alur:** setelah sebuah lowongan dianalisis, pengguna bisa memicu `ScheduleApplyReminderIntent`. Aplikasi membuat pengingat di **Reminders** (bukan Calendar — ini tugas ber-tenggat yang bisa dicentang, bukan acara ber-slot-waktu) via EventKit, memuat nama perusahaan, judul posisi, tautan apply, dan tenggat.
 
-**Pola pengingat:** dukung "ingatkan H-1 / H-2 / H-3 sebelum tenggat". Reminders mendukung alert sebelum jatuh tempo, jadi ini natural.
+**Pola pengingat:** dukung pilihan cepat "H-3" dan "H-1" sebelum tenggat, plus opsi "manual" untuk tanggal bebas (lihat mockup §19). Reminders mendukung alert sebelum jatuh tempo, jadi ini natural.
 
 **Aturan yang mengikat:**
 
@@ -406,7 +417,7 @@ Sebelum melabeli Set A dan Set D, bangun alat anotasi kecil supaya pelabelan cep
 
 **Bentuk:** aplikasi lokal sederhana (boleh SwiftUI, boleh web lokal) — screenshot tampil di satu sisi, form isian di sisi lain. Pengguna melihat gambar, mengisi field, klik "simpan & berikutnya", lanjut ke gambar berikutnya. Output berupa satu file CSV/JSON dengan satu baris per screenshot.
 
-**Field form** mengikuti skema §4: `title`, `company`, `salaryMin`, `salaryMax`, `currency`, `workplaceType`, `remoteScope`, `country`, `eligibility`, `applyDeadline`, plus daftar `requiredSkills`. Untuk Set D, `eligibility` adalah field utama.
+**Field form** mengikuti skema §4: `title`, `company`, `salaryMin`, `salaryMax`, `currency`, `workplaceType`, `remoteScope`, `country`, `eligibility`, `applyDeadline`, plus daftar `requiredSkills`. Untuk Set D, `eligibility` adalah field utama. Catatan: `remoteScope` tetap dilabeli (field ini tetap tampil di UI aplikasi), tapi harness tidak menyertakannya dalam perhitungan akurasi (§7.2) — jangan bingung kalau laporan eval tidak menampilkan skor untuk field ini.
 
 **Aturan yang mengikat:**
 - **Field berenum pakai dropdown, bukan teks bebas.** `eligibility`, `workplaceType`, `remoteScope`, `seniority`, `employmentType` dipilih dari nilai enum yang persis sama dengan kode (§4, §12). Ini mencegah salah ketik yang diam-diam merusak perhitungan akurasi.
