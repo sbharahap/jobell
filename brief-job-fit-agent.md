@@ -240,7 +240,7 @@ Ini bagian yang paling menentukan nilai proyek untuk portofolio. Jangan tunda.
 
 ### 7.1 Dataset
 
-**Set A — ekstraksi.** 50 screenshot lowongan asli, dilabeli tangan untuk semua field di §4 termasuk `eligibility`. Sertakan kasus sulit: posting multi-lokasi, gaji dalam rentang, "Remote (US only)", posting yang tidak menyebut gaji sama sekali, dan posting berbahasa Indonesia.
+**Set A — ekstraksi.** 50 screenshot lowongan asli **dalam bahasa yang didukung model** (lihat aturan bahasa di §10), dilabeli tangan untuk semua field di §4 termasuk `eligibility`. Sertakan kasus sulit: posting multi-lokasi, gaji dalam rentang, "Remote (US only)", dan posting yang tidak menyebut gaji sama sekali. Posting di luar bahasa yang didukung boleh tetap disimpan di set dan dilabeli — ia mengukur seberapa besar korpus nyata yang jatuh di luar v1 — tapi tidak ikut dihitung dalam akurasi.
 
 **Set B — skill matching.** Satu knowledge base tetap (resume + deskripsi proyek milikmu), ditambah 30 pasangan (requirement, klasifikasi yang benar) yang dilabeli tangan.
 
@@ -328,7 +328,12 @@ Prioritas berurutan: (a) **widget layar utama + `MarkAsAppliedIntent`** (§17) �
 - Gunakan `iso8601` dan simpan timezone. Posting punya tanggal kedaluwarsa.
 - Tangani kegagalan model secara eksplisit: guardrail yang menolak, context window yang penuh, OCR yang gagal. Tampilkan pesan yang jujur, jangan diam-diam mengembalikan hasil kosong. Cek ukuran context dan hitung token menggunakan API yang tersedia sebelum mengirim prompt panjang.
 - Tulis test untuk validator bukti sebelum menulis prompt-nya.
-- **Tangani campuran Bahasa Indonesia dan Inggris.** Lowongan lokal (termasuk MT Indonesia yang jadi target pengguna) sering mencampur ID/EN, dan istilah teknis biasanya tetap Inggris. Ekstraksi dan skill matching harus tahan campuran bahasa; sertakan contoh ID/EN di Set A dan Set B. Skill kanonik (`normalizeSkill`) memakai nama Inggris sebagai bentuk baku walau deskripsinya berbahasa Indonesia.
+- **Bahasa: v1 hanya bahasa yang didukung model on-device.** Draf awal brief ini meminta ekstraksi tahan campuran ID/EN. **Itu tidak bisa dijalankan** dan sudah dibuktikan pada korpus nyata: `SystemLanguageModel` hanya mendukung 23 bahasa, Bahasa Indonesia bukan salah satunya, dan model **menolak mentah-mentah** dengan `unsupportedLanguageOrLocale` — bukan menjawab dengan kualitas lebih rendah, melainkan tidak menghasilkan apa pun. Pada Set A pertama, 8 dari 15 lowongan gagal total karena ini.
+  - Aturan v1: deteksi bahasa sebelum panggilan model apa pun, cocokkan dengan daftar `supportedLanguages` milik framework (jangan hardcode, supaya tetap benar kalau Apple menambah bahasa). Lowongan di luar daftar **ditolak dengan pesan jujur** yang menyebut bahasanya, bukan dibuang diam-diam dan bukan gagal dengan error mentah.
+  - Deteksi tidak selalu yakin: pada korpus nyata ada posting Indonesia berskor 0.56 dan posting Inggris berskor 0.57, jadi tidak ada ambang yang memisahkan keduanya. Teks yang meragukan **tetap dicoba**, dan penolakan dari model sendiri ditangkap lalu dilaporkan dengan kalimat yang sama.
+  - Lowongan di luar bahasa yang didukung **dihitung terpisah dari kegagalan** di laporan eval. Ia batasan model yang dinyatakan, bukan pipeline yang rusak, dan angkanya mengukur seberapa besar korpus nyata yang jatuh di luar v1.
+  - Terjemahan on-device tetap jalur upgrade yang sah untuk versi berikutnya: `Translation` framework mendukung `id-Latn-ID` dan status `id → en` terbaca `supported`. **Tapi ia merusak §12**, karena `eligibilitySignals` akan berisi kutipan hasil terjemahan, bukan kalimat asli lowongan yang jadi dasar pengguna meng-override. Kalau ditempuh, teks asli wajib disimpan berdampingan.
+  - Yang tetap berlaku dari aturan lama: skill kanonik (`normalizeSkill`) memakai nama Inggris sebagai bentuk baku.
 
 ---
 
