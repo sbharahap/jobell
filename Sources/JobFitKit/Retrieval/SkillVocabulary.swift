@@ -23,11 +23,27 @@ public struct SkillVocabulary: Sendable {
         /// PyTorch is evidence of deep learning, but "deep learning" is not evidence of PyTorch.
         public let narrower: [String]
 
-        public init(canonical: String, aliases: [String] = [], narrower: [String] = []) {
+        /// Words that travel with the skill but do not demonstrate it. "model", "training" and
+        /// "pipeline" appear beside machine learning work and also beside a hundred other
+        /// things, so they widen a search usefully and prove nothing. Kept out of the evidence
+        /// check, because a validator that accepts them accepts almost any chunk and stops
+        /// being a safety net (brief 6).
+        public let related: [String]
+
+        public init(
+            canonical: String,
+            aliases: [String] = [],
+            narrower: [String] = [],
+            related: [String] = []
+        ) {
             self.canonical = canonical
             self.aliases = aliases
             self.narrower = narrower
+            self.related = related
         }
+
+        /// Terms whose presence in a chunk supports a claim of this skill.
+        var evidenceTerms: [String] { [canonical] + aliases + narrower }
     }
 
     public let entries: [Entry]
@@ -65,6 +81,7 @@ public struct SkillVocabulary: Sendable {
             let mentioned = names.contains { haystack.contains(" " + SkillVocabulary.normalizeKey($0) + " ") }
             guard mentioned else { continue }
             terms.formUnion(entry.narrower)
+            terms.formUnion(entry.related)
             // Spelling variants help too: a posting writing "Postgres" should still reach a
             // document writing "PostgreSQL".
             terms.formUnion(names)
@@ -73,10 +90,65 @@ public struct SkillVocabulary: Sendable {
         return terms.filter { !original.contains(SkillVocabulary.normalizeKey($0)) }.sorted()
     }
 
+    /// Whether a chunk supports a claim of this skill, used by the evidence validator (brief 6).
+    ///
+    /// Matches the skill itself, its spellings, and anything strictly more specific: a chunk
+    /// naming YOLOv8 does support a claim of computer vision. It does not match the generic
+    /// words that merely travel alongside.
+    public func chunkSupports(skill: String, chunkText: String) -> Bool {
+        let haystack = " " + SkillVocabulary.normalizeKey(chunkText) + " "
+        let terms = evidenceTerms(for: skill)
+        return terms.contains { term in
+            let needle = SkillVocabulary.normalizeKey(term)
+            return !needle.isEmpty && haystack.contains(" " + needle + " ")
+        }
+    }
+
+    /// Terms that would demonstrate this requirement.
+    ///
+    /// Postings do not write bare skill names. They write "Led a team of engineers" and
+    /// "Experience with PyTorch", so an exact-key lookup finds nothing and the validator falls
+    /// back to hunting for that whole phrase in a chunk, which never appears. It then downgrades
+    /// a sound claim for a reason that has nothing to do with the evidence. So an entry matches
+    /// when its name occurs anywhere inside the requirement.
+    func evidenceTerms(for skill: String) -> [String] {
+        let phrase = " " + SkillVocabulary.normalizeKey(skill) + " "
+        var terms = [skill]
+        for entry in entries {
+            let names = [entry.canonical] + entry.aliases
+            let mentioned = names.contains { phrase.contains(" " + SkillVocabulary.normalizeKey($0) + " ") }
+            if mentioned { terms.append(contentsOf: entry.evidenceTerms) }
+        }
+        return terms
+    }
+
     static func normalizeKey(_ text: String) -> String {
         text.lowercased()
             .components(separatedBy: CharacterSet.alphanumerics.inverted)
             .filter { !$0.isEmpty }
+            .map(stem)
             .joined(separator: " ")
+    }
+
+    /// Crude suffix stripping, applied to both sides of every comparison.
+    ///
+    /// A resume says "managing team workloads" where the vocabulary says "managed a team", and
+    /// without this the validator downgrades a sound claim because of a verb tense. The
+    /// alternative is adding every inflection of every term by hand, which never finishes.
+    /// Short words are left alone so "led" and "was" survive intact.
+    static func stem(_ word: String) -> String {
+        guard word.count > 4 else { return word }
+        for suffix in ["ing", "ed", "es", "s"] where word.hasSuffix(suffix) {
+            let trimmed = String(word.dropLast(suffix.count))
+            guard trimmed.count >= 3 else { continue }
+            // "running" -> "run", "managed" -> "manag": doubled endings are collapsed so both
+            // sides land on the same form.
+            if let last = trimmed.last, let prior = trimmed.dropLast().last, last == prior,
+               !"lsz".contains(last) {
+                return String(trimmed.dropLast())
+            }
+            return trimmed
+        }
+        return word
     }
 }

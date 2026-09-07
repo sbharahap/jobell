@@ -76,6 +76,34 @@ if args.count >= 2, args[1] == "--ingest" {
     exit(0)
 }
 
+if args.count >= 3, args[1] == "--judge" {
+    // Reads one requirement per line on stdin, writes one judged result per line.
+    let embedder = try ContextualEmbedder()
+    try await embedder.prepare()
+    let store = try await KnowledgeStore(url: URL(fileURLWithPath: "datasets/knowledge.store"))
+    let candidates = try await store.candidates()
+    let matcher = SkillMatcher(embedder: embedder)
+
+    var skills: [String] = []
+    while let line = readLine(strippingNewline: true) {
+        let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty { skills.append(trimmed) }
+    }
+    let outcome = try await matcher.judge(skills: skills, against: candidates)
+
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.sortedKeys]
+    for result in outcome.results {
+        FileHandle.standardOutput.write(try encoder.encode(result))
+        FileHandle.standardOutput.write("\n".data(using: .utf8)!)
+    }
+    FileHandle.standardError.write(
+        "judged \(outcome.results.count) skills, \(outcome.downgrades) downgraded, \(outcome.elapsedMS)ms\n"
+            .data(using: .utf8)!
+    )
+    exit(0)
+}
+
 if args.count >= 2, args[1] == "--export-chunks" {
     let out = URL(fileURLWithPath: args.count >= 3 ? args[2] : "datasets/retrieval/chunks.json")
     let store = try await KnowledgeStore(url: URL(fileURLWithPath: "datasets/knowledge.store"))

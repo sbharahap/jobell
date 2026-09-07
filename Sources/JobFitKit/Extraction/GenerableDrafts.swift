@@ -87,3 +87,23 @@ struct JobRequirementsDraft {
     @Guide(description: "Main duties of the role")
     let responsibilities: [String]
 }
+
+@Generable
+enum GenSkillClassification: String, CaseIterable {
+    case strong, partial, gap, unknown
+}
+
+/// One skill judged against evidence. Flat, uniquely named, and asked for one skill at a time
+/// rather than as a list, because brief 4 and 6 both warn that this model drops fields on large
+/// structs and loops on repeated similar types.
+@Generable
+struct SkillJudgementDraft {
+    @Guide(description: "How well the evidence supports this requirement")
+    let classification: GenSkillClassification
+
+    @Guide(description: "Ids of the evidence passages that support the answer, copied exactly from the ones provided. Empty when none do.")
+    let evidenceIds: [String]
+
+    @Guide(description: "One sentence saying what in the evidence supports this, or what is missing")
+    let rationale: String
+}

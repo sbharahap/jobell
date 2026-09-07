@@ -43,7 +43,16 @@ public enum Prompts {
     ///   languages the model reads and Indonesian is not one of them, so the instruction was
     ///   dead weight. It was also a live risk: p5 already showed that naming a country in a
     ///   prompt invites it into the answer, and these lines named one three times.
-    public static let version = "p10"
+    /// - p11 adds skill matching. Written after its validator and the validator's tests, in
+    ///   that order, as brief 10 requires: the prompt is asked to satisfy a guarantee that
+    ///   already exists rather than the guarantee being written to match whatever the prompt
+    ///   happened to produce.
+    /// - p12 sharpens gap against unknown. The first run answered unknown for Kubernetes and
+    ///   Rust while its own rationale said "none of the passages mention" them, which is the
+    ///   definition of gap. That matters beyond tidiness: the tier reports gaps as "you do not
+    ///   have this" and unknowns as "we could not check", and a model that says the second when
+    ///   it means the first makes the system look blind instead of informative.
+    public static let version = "p12"
 
     static func postingPayload(_ source: String) -> String {
         "JOB POSTING:\n\n\(source)"
@@ -121,6 +130,55 @@ public enum Prompts {
 
     static func eligibilityPayload(_ source: String) -> String {
         "\(eligibilityReadingGuide)\n\nJOB POSTING:\n\n\(source)"
+    }
+
+    /// Judges one requirement against retrieved evidence.
+    ///
+    /// Deliberately does not ask the model to be careful about inventing evidence. It is asked
+    /// for its reading, and `EvidenceValidator` then checks every citation against the real
+    /// chunks and downgrades anything unsupported. A prompt is a request; the validator is the
+    /// guarantee (brief 0.1).
+    static let skillJudgement = """
+    You judge whether a candidate's evidence supports one job requirement.
+
+    You are given the requirement and a numbered set of evidence passages from the candidate's
+    own documents. Judge only from those passages. You have no other knowledge of this person.
+
+    The passages are the best matches from everything the candidate has written about their own
+    work, so treat them as a fair sample of it rather than as a narrow excerpt.
+
+    Classifications:
+    - strong: a passage shows the candidate has done this, with specifics.
+    - partial: a passage shows something adjacent, or a smaller version of it, but not the full
+    requirement.
+    - gap: none of the passages shows this. Use gap whenever the passages describe the
+    candidate's work and this is simply not among it. That is the ordinary answer for a skill
+    they do not appear to have.
+    - unknown: use this only when the passages are about something else entirely, or are too
+    thin to describe the candidate's work at all, so that their absence says nothing. If you
+    find yourself writing "none of the passages mention it", the answer is gap, not unknown.
+
+    Rules:
+    - Cite the id of every passage you relied on, copied exactly as given. A judgement of strong
+    or partial with no citation will be rejected.
+    - Cite only passages that mention the requirement or something more specific that
+    demonstrates it. A passage that merely sounds similar is not support.
+    - Judging years of experience is not your job. If the requirement asks for a number of years
+    and the passages do not state one, that is unknown rather than gap.
+    - The rationale is one sentence naming what in the passage decided it.
+    """
+
+    static func skillJudgementPayload(skill: String, evidence: [(id: String, text: String)]) -> String {
+        let passages = evidence
+            .map { "[\($0.id)] \($0.text)" }
+            .joined(separator: "\n\n")
+        return """
+        REQUIREMENT:
+        \(skill)
+
+        EVIDENCE PASSAGES:
+        \(passages)
+        """
     }
 
     static let requirements = """
