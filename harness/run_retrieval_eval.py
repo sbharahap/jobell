@@ -58,7 +58,12 @@ def main():
             "Label them first: python3 labeler/server.py, then open http://127.0.0.1:8765/retrieval"
         )
 
-    ranked = rank_all([row["query"] for row in labels], max(cutoffs))
+    # Rank every chunk, not just the top cut-off. Otherwise "not found" is ambiguous between
+    # "the ranking buried it" and "chunking destroyed it", and those need opposite fixes.
+    total_chunks = len(json.loads(
+        (ROOT / "datasets" / "retrieval" / "chunks.json").read_text(encoding="utf-8")
+    ))
+    ranked = rank_all([row["query"] for row in labels], total_chunks)
 
     per_query = []
     for row in labels:
@@ -66,6 +71,11 @@ def main():
         hits = ranked.get(row["query"], [])
         returned = [hit["chunkID"] for hit in hits]
         entry = {"query": row["query"], "relevant": len(relevant), "returned": returned[:5]}
+        # Worst rank among the relevant chunks: how deep the ranking would have to go to
+        # surface all of them. A chunk missing from this list entirely was never retrievable.
+        found_ranks = [i + 1 for i, cid in enumerate(returned) if cid in relevant]
+        entry["worstRelevantRank"] = max(found_ranks) if len(found_ranks) == len(relevant) else None
+        entry["missingFromCorpus"] = sorted(relevant - set(returned))
         for k in cutoffs:
             found = relevant & set(returned[:k])
             # Recall, not precision: the question is whether the proof was reachable at all.
@@ -84,9 +94,13 @@ def main():
 
     ranks = [q["firstRelevantRank"] for q in per_query if q["firstRelevantRank"]]
     summary["medianFirstRelevantRank"] = statistics.median(ranks) if ranks else None
+    # Distinguishes a ranking problem from a chunking problem: a labeled chunk that never
+    # appears at any rank was not ranked badly, it was made unreachable upstream.
     summary["queriesWithNoRelevantAnywhere"] = sum(
         1 for q in per_query if q["firstRelevantRank"] is None
     )
+    summary["labeledChunksNeverRetrieved"] = sum(len(q["missingFromCorpus"]) for q in per_query)
+    summary["totalChunksSearched"] = total_chunks
 
     report = {
         "generatedAt": datetime.now(timezone.utc).isoformat(),
@@ -111,11 +125,22 @@ def main():
     ]
     lines += [f"| {key} | {value} |" for key, value in summary.items()]
     lines += ["", "## Per query", "", "| query | relevant | " +
-              " | ".join(f"r@{k}" for k in cutoffs) + " | first hit |", "|---|---|" +
-              "---|" * (len(cutoffs) + 1)]
+              " | ".join(f"r@{k}" for k in cutoffs) + " | first hit | all found by |",
+              "|---|---|" + "---|" * (len(cutoffs) + 2)]
     for q in per_query:
         cells = " | ".join(str(q[f"recall@{k}"]) for k in cutoffs)
-        lines.append(f"| {q['query']} | {q['relevant']} | {cells} | {q['firstRelevantRank'] or 'not found'} |")
+        worst = q["worstRelevantRank"] or "never"
+        lines.append(
+            f"| {q['query']} | {q['relevant']} | {cells} | "
+            f"{q['firstRelevantRank'] or 'not found'} | {worst} |"
+        )
+    unreachable = [q for q in per_query if q["missingFromCorpus"]]
+    if unreachable:
+        lines += ["", "### Labeled chunks that never came back at any rank", "",
+                  "These are not ranking failures. A chunk that cannot be retrieved at rank 73 "
+                  "out of 73 was made unreachable before ranking, by chunking or by embedding.", ""]
+        for q in unreachable:
+            lines.append(f"- `{q['query']}`: {', '.join(q['missingFromCorpus'])}")
     text = "\n".join(lines) + "\n"
     base.with_suffix(".md").write_text(text)
     print(f"wrote {base.with_suffix('.md').relative_to(ROOT)}\n")
