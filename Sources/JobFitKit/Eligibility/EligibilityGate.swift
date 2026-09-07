@@ -36,13 +36,17 @@ public struct EligibilityDecision: Codable, Sendable {
 }
 
 /// Deterministic gate applied on top of the model's eligibility classification.
+///
+/// Takes an `EligibilityProfile` rather than assuming one country, because which regions are
+/// worth anything is the one genuinely personal rule in the system (brief 12).
 /// The reading of meaning happens in the model; the decision about this user's work rights
 /// happens here, in code, so it is auditable and testable (brief 10).
 public enum EligibilityGate {
     public static func decide(
         eligibility: WorkEligibility,
         regionLabel: String?,
-        signals: [String]
+        signals: [String],
+        profile: EligibilityProfile = .indonesia
     ) -> EligibilityDecision {
         switch eligibility {
         case .openWorldwide:
@@ -82,7 +86,7 @@ public enum EligibilityGate {
             )
 
         case .regionLocked:
-            let coverage = RegionCoverage.evaluate(regionLabel: regionLabel)
+            let coverage = RegionCoverage.evaluate(regionLabel: regionLabel, for: profile)
             let region = regionLabel ?? "unnamed region"
             switch coverage {
             case .covered:
@@ -90,7 +94,7 @@ public enum EligibilityGate {
                     outcome: .pass,
                     eligibility: eligibility,
                     regionCoverage: coverage.rawValue,
-                    reason: "Restricted to \(region), which covers Indonesia.",
+                    reason: "Restricted to \(region), which covers \(profile.homeCountry).",
                     signals: signals
                 )
             case .notCovered:
@@ -98,7 +102,7 @@ public enum EligibilityGate {
                     outcome: .filteredOut,
                     eligibility: eligibility,
                     regionCoverage: coverage.rawValue,
-                    reason: "Restricted to \(region), which does not cover Indonesia.",
+                    reason: "Restricted to \(region), which does not cover \(profile.homeCountry).",
                     signals: signals
                 )
             case .ambiguous:
@@ -106,7 +110,7 @@ public enum EligibilityGate {
                     outcome: .needsReview,
                     eligibility: eligibility,
                     regionCoverage: coverage.rawValue,
-                    reason: "Restricted to \(region), but whether Indonesia is included cannot be determined. Check manually.",
+                    reason: "Restricted to \(region), but whether \(profile.homeCountry) is included cannot be determined. Check manually.",
                     signals: signals
                 )
             }

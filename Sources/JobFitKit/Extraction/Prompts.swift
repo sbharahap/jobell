@@ -39,7 +39,11 @@ public enum Prompts {
     /// - p9 drops the `intern` seniority case to match the enum the brief now fixes. An
     ///   internship is a kind of employment rather than a level, and it is already carried by
     ///   `EmploymentType.internship`.
-    public static let version = "p9"
+    /// - p10 removes the remaining mentions of Indonesian from the prompts. v1 covers only the
+    ///   languages the model reads and Indonesian is not one of them, so the instruction was
+    ///   dead weight. It was also a live risk: p5 already showed that naming a country in a
+    ///   prompt invites it into the answer, and these lines named one three times.
+    public static let version = "p10"
 
     static func postingPayload(_ source: String) -> String {
         "JOB POSTING:\n\n\(source)"
@@ -51,7 +55,6 @@ public enum Prompts {
     Rules:
     - Copy values from the posting. Never invent a value that is not there.
     - When the posting does not state something, return an empty string rather than a guess.
-    - Postings may mix Indonesian and English. Read both.
     - remoteScope is unspecified unless the posting names a country or a region. A posting that \
     says only "Remote" is unspecified. Never answer worldwide just because the job is remote.
     - country is the country the posting names for the role, not the address in a company \
@@ -60,8 +63,7 @@ public enum Prompts {
     absence of any other wording.
     - seniority comes from a level the posting names. A level word in the job title counts: \
     "Senior Backend Engineer" is senior, "Lead Designer" is lead. So does a stated level in the \
-    body, such as calling the role entry level or inviting fresh graduates, which in an \
-    Indonesian posting may read "lulusan baru".
+    body, such as calling the role entry level or inviting fresh graduates.
     - If no level is named anywhere, seniority is unspecified. A number of years of experience \
     is not a level: "5+ years of experience" on its own is unspecified, not senior.
     """
@@ -135,8 +137,6 @@ public enum Prompts {
     stated as preferred, nice to have, or a bonus.
     - When the posting separates neither, put everything in requiredSkills and leave \
     preferredSkills empty.
-    - Postings may mix Indonesian and English. Technical terms usually stay English; keep them \
-    as written.
     - Return an empty list rather than inventing entries.
     """
 }

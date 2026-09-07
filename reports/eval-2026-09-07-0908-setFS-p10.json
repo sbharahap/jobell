@@ -1,0 +1,172 @@
+{
+  "set": "FS",
+  "generatedAt": "2026-09-07T02:08:59.535334+00:00",
+  "promptVersion": "p10",
+  "counts": {
+    "labeled": 6,
+    "scored": 6,
+    "outOfScopeLanguage": 0,
+    "failed": 0,
+    "guardrailRefused": 0,
+    "guardrailRetriesRecovered": 0
+  },
+  "extractionPerField": {
+    "title": {
+      "metric": "exact match",
+      "score": 0.833,
+      "n": 6
+    },
+    "company": {
+      "metric": "exact match",
+      "score": 1.0,
+      "n": 6
+    },
+    "workplaceType": {
+      "metric": "exact match",
+      "score": 0.833,
+      "n": 6
+    },
+    "country": {
+      "metric": "exact match",
+      "score": 0.5,
+      "n": 6
+    },
+    "eligibility": {
+      "metric": "exact match",
+      "score": 1.0,
+      "n": 6
+    },
+    "employmentType": {
+      "metric": "exact match",
+      "score": 1.0,
+      "n": 6
+    },
+    "seniority": {
+      "metric": "exact match",
+      "score": 1.0,
+      "n": 6
+    },
+    "salaryMin": {
+      "metric": "exact match",
+      "score": 1.0,
+      "n": 6
+    },
+    "salaryMax": {
+      "metric": "exact match",
+      "score": 1.0,
+      "n": 6
+    },
+    "currency": {
+      "metric": "exact match",
+      "score": 0.667,
+      "n": 6
+    },
+    "salaryPeriod": {
+      "metric": "exact match",
+      "score": 1.0,
+      "n": 6
+    },
+    "applyDeadline": {
+      "metric": "exact match",
+      "score": 1.0,
+      "n": 6
+    },
+    "requiredSkills": {
+      "metric": "set F1",
+      "score": 0.649,
+      "n": 6
+    },
+    "preferredSkills": {
+      "metric": "set F1",
+      "score": 1.0,
+      "n": 6
+    },
+    "allSkills": {
+      "metric": "set F1, required and preferred combined",
+      "score": 0.649,
+      "n": 6
+    }
+  },
+  "unscoredFields": {
+    "remoteScope": "Collected and shown in the UI, but excluded from metrics: it overlaps eligibility, which decides the outcome on its own. The rule in brief 4 still binds - never default to worldwide."
+  },
+  "extractedNotLabeled": {
+    "responsibilities": "Free-text sentences. Exact matching them against a hand-typed label measures paraphrasing and OCR noise, not extraction quality, and transcribing them for every posting would cost more typing than the whole rest of the form. Checked in code instead: every entry must be grounded in the posting, so an invented duty cannot reach resume tailoring. What actually measures its use is set C in phase 4.",
+    "eligibilitySignals": "Verbatim quotes. Checked in code: a quote absent from the posting is dropped before the user sees it, and a classification left without evidence is downgraded to unclear.",
+    "regionLabel": "Checked in code: a region label not found in the posting is discarded before it reaches the eligibility gate, because a fabricated region would filter out a job that is open."
+  },
+  "eligibility": {
+    "overall": {
+      "n": 6,
+      "accuracy": 1.0
+    },
+    "deceptiveCases": {
+      "n": 3,
+      "accuracy": 1.0
+    },
+    "straightforwardCases": {
+      "n": 3,
+      "accuracy": 1.0
+    },
+    "needsWorkAuthorizationRecall": {
+      "n": 1,
+      "recall": 1.0
+    },
+    "confusion": {
+      "needsWorkAuthorization -> needsWorkAuthorization": 1,
+      "openWorldwide -> openWorldwide": 1,
+      "regionLocked -> regionLocked": 2,
+      "unclear -> unclear": 1,
+      "worldwideWithConstraints -> worldwideWithConstraints": 1
+    }
+  },
+  "confidenceCalibration": {
+    "confirmed": {
+      "n": 27,
+      "correct": 21,
+      "accuracy": 0.778
+    },
+    "likely": {
+      "n": 8,
+      "correct": 7,
+      "accuracy": 0.875
+    },
+    "notFound": {
+      "n": 37,
+      "correct": 37,
+      "accuracy": 1.0
+    }
+  },
+  "validatorDowngradeRate": {
+    "n": 6,
+    "downgraded": 1,
+    "rate": 0.167,
+    "examples": [
+      "needsWorkAuthorization -> unclear: no quoted signal was found in the posting"
+    ]
+  },
+  "latencyMS": {
+    "identityMS": {
+      "p50": 1007,
+      "p95": 1229
+    },
+    "eligibilityMS": {
+      "p50": 994,
+      "p95": 1121
+    },
+    "requirementsMS": {
+      "p50": 819,
+      "p95": 1091
+    },
+    "totalMS": {
+      "p50": 2824,
+      "p95": 3060
+    },
+    "ocrMS": {
+      "p50": 260,
+      "p95": 373
+    }
+  },
+  "failures": [],
+  "outOfScope": []
+}

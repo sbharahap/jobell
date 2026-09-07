@@ -149,3 +149,55 @@ struct EligibilityValidatorTests {
         }
     }
 }
+
+@Suite("Eligibility profiles")
+struct EligibilityProfileTests {
+    /// The rule that used to be hardcoded. Kept as a test so the default cannot drift.
+    let indonesia = EligibilityProfile.indonesia
+
+    let germany = EligibilityProfile(
+        homeCountry: "Germany",
+        coveringRegionTerms: ["emea", "eu", "europe", "european union", "eea", "germany"]
+    )
+
+    @Test("the same region flips with the user's country")
+    func sameRegionFlips() {
+        #expect(RegionCoverage.evaluate(regionLabel: "EMEA", for: indonesia) == .notCovered)
+        #expect(RegionCoverage.evaluate(regionLabel: "EMEA", for: germany) == .covered)
+        #expect(RegionCoverage.evaluate(regionLabel: "APAC", for: indonesia) == .covered)
+        #expect(RegionCoverage.evaluate(regionLabel: "APAC", for: germany) == .notCovered)
+    }
+
+    /// A German applicant seeing "Remote EMEA" marked filteredOut, with a confident reason,
+    /// is the failure this parameterisation exists to prevent.
+    @Test("the decision and its reason follow the profile")
+    func decisionFollowsProfile() {
+        let forIndonesia = EligibilityGate.decide(
+            eligibility: .regionLocked, regionLabel: "EMEA", signals: [], profile: indonesia
+        )
+        let forGermany = EligibilityGate.decide(
+            eligibility: .regionLocked, regionLabel: "EMEA", signals: [], profile: germany
+        )
+        #expect(forIndonesia.outcome == .filteredOut)
+        #expect(forGermany.outcome == .pass)
+        #expect(forIndonesia.reason.contains("Indonesia"))
+        #expect(forGermany.reason.contains("Germany"))
+    }
+
+    /// An unrecognised region must not be read as an exclusion just because it is not on the
+    /// covering list. Unknown goes to review (brief 12).
+    @Test("an unrecognised region is ambiguous for every profile")
+    func unknownStaysAmbiguous() {
+        for profile in [indonesia, germany] {
+            #expect(RegionCoverage.evaluate(regionLabel: "our core markets", for: profile) == .ambiguous)
+            #expect(RegionCoverage.evaluate(regionLabel: "Nordics", for: profile) == .ambiguous)
+        }
+    }
+
+    @Test("one covering region in a list is enough")
+    func oneCoveringRegionIsEnough() {
+        #expect(RegionCoverage.evaluate(regionLabel: "EMEA or APAC", for: indonesia) == .covered)
+        #expect(RegionCoverage.evaluate(regionLabel: "EMEA or APAC", for: germany) == .covered)
+        #expect(RegionCoverage.evaluate(regionLabel: "US, LATAM", for: indonesia) == .notCovered)
+    }
+}
