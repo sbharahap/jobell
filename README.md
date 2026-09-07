@@ -117,6 +117,43 @@ produced them. Re-run after any prompt change and keep both files: the trend is 
 ./.build/debug/jobfit-eval --detect page1.png page2.png            # detected language
 ```
 
+## Knowledge base
+
+```sh
+./.build/debug/jobfit-eval --ingest datasets/documents   # extract, chunk, embed, store
+./.build/debug/jobfit-eval --search "experience with PyTorch"
+./.build/debug/jobfit-eval --chunk <file>                # inspect chunking only
+./.build/debug/jobfit-eval --tokens <file>               # words vs tokens per chunk
+```
+
+Documents go in `datasets/documents/` as PDF, txt or Markdown. The originals are never modified.
+
+Chunks are cut at meaning boundaries, not at a character count: section headings, then entries
+inside a section, then bullets. The unit that matters is "project X used technology Y", and a
+fixed-width cut splits exactly that sentence in half.
+
+Chunk size is enforced by measuring tokens, not by counting words. The embedding model truncates
+at 256 tokens without a word, and on these documents the words-to-tokens ratio runs from 1.6 to
+11.6, so a word budget cannot predict it. The dropped part would be the tail, which is where the
+technology names are.
+
+Retrieval combines BM25 with mean-pooled `NLContextualEmbedding` vectors. The keyword half
+carries more weight than is usual, because the dense half is weak: in a five-chunk trial the
+correct answer beat an unrelated chunk by as little as 0.011 cosine. `HybridSearch.semanticWeight`
+is the first thing to revisit if recall disappoints, before reaching for a different model.
+
+## Measuring retrieval
+
+```sh
+./.build/debug/jobfit-eval --export-chunks
+python3 labeler/server.py          # open http://127.0.0.1:8765/retrieval
+python3 harness/run_retrieval_eval.py
+```
+
+Write queries the way a job posting states a requirement, then tick the chunks that should come
+back for each. The filter in that screen is a plain substring match, never the search being
+measured: a ranking that suggested its own answers would prove nothing.
+
 ## Language
 
 The on-device model reads 23 languages and Indonesian is not one of them. It does not answer

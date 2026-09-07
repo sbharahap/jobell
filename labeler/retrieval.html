@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Evidence Labeler</title>
+<style>
+  :root { --bg:#f6f6f4; --panel:#fff; --ink:#1b1b1a; --muted:#6b6b66; --line:#dedcd6; --accent:#2f5d50; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.5 -apple-system, system-ui, sans-serif; background:var(--bg); color:var(--ink); }
+  header { display:flex; gap:14px; align-items:center; padding:10px 16px; background:var(--panel); border-bottom:1px solid var(--line); position:sticky; top:0; z-index:5; }
+  header h1 { font-size:15px; margin:0; font-weight:600; }
+  .grow { flex:1; }
+  .muted { color:var(--muted); }
+  main { display:grid; grid-template-columns:300px 1fr; height:calc(100vh - 47px); }
+  aside { border-right:1px solid var(--line); background:var(--panel); overflow:auto; padding:12px; }
+  section { overflow:auto; padding:16px; }
+  input, textarea, button { font:inherit; }
+  input[type=text] { width:100%; padding:7px 9px; border:1px solid var(--line); border-radius:5px; }
+  button { padding:7px 12px; border-radius:6px; border:1px solid var(--line); background:#fff; cursor:pointer; }
+  button.primary { background:var(--accent); color:#fff; border-color:var(--accent); font-weight:600; }
+  .q { padding:6px 8px; border-radius:5px; cursor:pointer; font-size:13px; display:flex; gap:6px; align-items:baseline; }
+  .q:hover { background:#f0efec; }
+  .q.current { background:#e3ece8; font-weight:600; }
+  .q .n { font-size:11px; color:var(--muted); }
+  .chunk { border:1px solid var(--line); border-radius:6px; background:var(--panel); padding:10px 12px; margin-bottom:8px; }
+  .chunk.picked { border-color:var(--accent); background:#eef4f1; }
+  .chunk label { display:flex; gap:9px; align-items:flex-start; cursor:pointer; }
+  .chunk input { margin-top:4px; }
+  .meta { font-size:11px; color:var(--muted); margin-bottom:3px; font-family:ui-monospace,Menlo,monospace; }
+  .banner { background:#fdf3e7; border:1px solid #e6d3b8; color:#8a4b1e; padding:9px 11px; border-radius:6px; font-size:12px; margin-bottom:12px; }
+  #filter { margin-bottom:10px; }
+  #status { font-size:12px; color:var(--accent); min-height:16px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Evidence Labeler</h1>
+  <span id="progress" class="muted"></span>
+  <span class="grow"></span>
+  <span id="status"></span>
+  <button id="save" class="primary">Save query <span style="color:#cfe0d9">&#8984;&#9166;</span></button>
+</header>
+
+<main>
+  <aside>
+    <input type="text" id="newQuery" placeholder="New query, then Enter">
+    <div class="muted" style="font-size:11px;margin:6px 0 12px">
+      Write the query the way a job posting states a requirement: "5+ years Python",
+      "experience with Kubernetes", "led a team".
+    </div>
+    <div id="queries"></div>
+  </aside>
+
+  <section>
+    <div class="banner">
+      Tick every chunk that <em>should</em> come back for this query, by reading them. The filter
+      below is a plain text match, not the search being measured: if the ranking suggested the
+      answers, this would measure the system against itself and prove nothing.
+    </div>
+    <input type="text" id="filter" placeholder="Filter chunks by text (plain substring, not search)">
+    <div id="chunks"></div>
+  </section>
+</main>
+
+<script>
+let chunks = [], labels = [], current = null;
+const $ = (id) => document.getElementById(id);
+
+async function boot() {
+  chunks = (await (await fetch("/api/retrieval/chunks")).json()).chunks || [];
+  labels = (await (await fetch("/api/retrieval/labels")).json()).labels || [];
+  $("newQuery").onkeydown = (e) => {
+    if (e.key === "Enter" && e.target.value.trim()) { addQuery(e.target.value.trim()); e.target.value = ""; }
+  };
+  $("filter").oninput = renderChunks;
+  $("save").onclick = save;
+  document.addEventListener("keydown", (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key === "Enter") { e.preventDefault(); save(); }
+  });
+  renderQueries();
+  renderChunks();
+}
+
+function addQuery(text) {
+  if (!labels.some((l) => l.query === text)) labels.push({ query: text, relevantChunkIds: [] });
+  current = text;
+  renderQueries();
+  renderChunks();
+}
+
+function renderQueries() {
+  $("progress").textContent = `${labels.filter((l) => l.relevantChunkIds.length).length} / ${labels.length} queries labeled, ${chunks.length} chunks`;
+  const host = $("queries");
+  host.innerHTML = "";
+  for (const label of labels) {
+    const el = document.createElement("div");
+    el.className = "q" + (label.query === current ? " current" : "");
+    el.innerHTML = `<span>${label.query}</span><span class="n">${label.relevantChunkIds.length}</span>`;
+    el.onclick = () => { current = label.query; renderQueries(); renderChunks(); };
+    host.appendChild(el);
+  }
+}
+
+function currentLabel() {
+  return labels.find((l) => l.query === current);
+}
+
+function renderChunks() {
+  const host = $("chunks");
+  host.innerHTML = "";
+  if (!current) {
+    host.innerHTML = `<p class="muted">Add a query on the left to start.</p>`;
+    return;
+  }
+  const label = currentLabel();
+  const needle = $("filter").value.trim().toLowerCase();
+  const visible = needle
+    ? chunks.filter((c) => c.text.toLowerCase().includes(needle) || c.sectionLabel.toLowerCase().includes(needle))
+    : chunks;
+
+  for (const chunk of visible) {
+    const picked = label.relevantChunkIds.includes(chunk.id);
+    const el = document.createElement("div");
+    el.className = "chunk" + (picked ? " picked" : "");
+    const page = chunk.pageNumber ? ` p${chunk.pageNumber}` : "";
+    el.innerHTML = `
+      <label>
+        <input type="checkbox" ${picked ? "checked" : ""}>
+        <span>
+          <span class="meta">${chunk.id} &middot; ${chunk.document} &middot; ${chunk.sectionLabel}${page}</span>
+          ${chunk.text.replace(/</g, "&lt;").replace(/\n/g, "<br>")}
+        </span>
+      </label>`;
+    el.querySelector("input").onchange = (e) => {
+      const ids = label.relevantChunkIds;
+      if (e.target.checked) { if (!ids.includes(chunk.id)) ids.push(chunk.id); }
+      else { label.relevantChunkIds = ids.filter((i) => i !== chunk.id); }
+      renderQueries();
+      renderChunks();
+    };
+    host.appendChild(el);
+  }
+  if (!visible.length) host.innerHTML = `<p class="muted">No chunk matches that filter.</p>`;
+}
+
+async function save() {
+  const label = currentLabel();
+  if (!label) return;
+  await fetch("/api/retrieval/label", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ query: label.query, relevantChunkIds: label.relevantChunkIds }),
+  });
+  $("status").textContent = "saved";
+  setTimeout(() => ($("status").textContent = ""), 1500);
+}
+
+boot();
+</script>
+</body>
+</html>

@@ -24,6 +24,11 @@ SCHEMA = ROOT / "schema" / "fields.json"
 HERE = Path(__file__).resolve().parent
 IMAGE_EXT = {".png", ".jpg", ".jpeg", ".heic", ".webp"}
 
+RETRIEVAL = {
+    "chunks": ROOT / "datasets" / "retrieval" / "chunks.json",
+    "labels": ROOT / "datasets" / "retrieval" / "labels.jsonl",
+}
+
 SETS = {
     "A": {
         "kind": "image",
@@ -176,8 +181,16 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = unquote(urlparse(self.path).path)
+        if path == "/api/retrieval/chunks":
+            if not RETRIEVAL["chunks"].exists():
+                return self._send(200, {"chunks": [], "error": "run jobfit-eval --export-chunks first"})
+            return self._send(200, {"chunks": json.loads(RETRIEVAL["chunks"].read_text(encoding="utf-8"))})
+        if path == "/api/retrieval/labels":
+            return self._send(200, {"labels": read_jsonl(RETRIEVAL["labels"])})
         if path in ("/", "/index.html"):
             return self._send(200, (HERE / "index.html").read_bytes(), "text/html; charset=utf-8")
+        if path in ("/retrieval", "/retrieval.html"):
+            return self._send(200, (HERE / "retrieval.html").read_bytes(), "text/html; charset=utf-8")
         if path == "/api/schema":
             return self._send(200, json.loads(SCHEMA.read_text(encoding="utf-8")))
 
@@ -206,11 +219,38 @@ class Handler(BaseHTTPRequestHandler):
         self._send(404, {"error": "not found"})
 
     def do_POST(self):
-        if urlparse(self.path).path != "/api/label":
-            return self._send(404, {"error": "not found"})
+        route = urlparse(self.path).path
         length = int(self.headers.get("Content-Length", 0))
         payload = json.loads(self.rfile.read(length) or b"{}")
-        return self._send(200, {"saved": True, "total": save_label(payload)})
+
+        if route == "/api/label":
+            return self._send(200, {"saved": True, "total": save_label(payload)})
+
+        if route == "/api/retrieval/label":
+            # One row per query: which chunks should come back for it. The queries are the
+            # user's own words and the relevant chunks are chosen by reading, never suggested
+            # by the search being measured (brief 15).
+            query = payload.get("query", "").strip()
+            if not query:
+                return self._send(400, {"error": "query is required"})
+            rows = [r for r in read_jsonl(RETRIEVAL["labels"]) if r["query"] != query]
+            if payload.get("relevantChunkIds"):
+                rows.append({
+                    "query": query,
+                    "relevantChunkIds": payload["relevantChunkIds"],
+                    "notes": payload.get("notes", ""),
+                    "labeled_at": datetime.now(timezone.utc).isoformat(),
+                })
+            rows.sort(key=lambda r: r["query"])
+            write_jsonl_atomic(RETRIEVAL["labels"], rows)
+            return self._send(200, {"saved": True, "total": len(rows)})
+
+        if route == "/api/retrieval/delete":
+            rows = [r for r in read_jsonl(RETRIEVAL["labels"]) if r["query"] != payload.get("query")]
+            write_jsonl_atomic(RETRIEVAL["labels"], rows)
+            return self._send(200, {"saved": True, "total": len(rows)})
+
+        return self._send(404, {"error": "not found"})
 
 
 if __name__ == "__main__":

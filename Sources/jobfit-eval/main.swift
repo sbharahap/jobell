@@ -40,6 +40,130 @@ if args.count == 3, args[1] == "--eligibility-only" {
     exit(0)
 }
 
+if args.count == 3, args[1] == "--tokens" {
+    let ingestor = DocumentIngestor()
+    let url = URL(fileURLWithPath: args[2])
+    let text = try ingestor.extractText(from: url)
+    let pieces = SemanticChunker().chunk(text, documentKind: DocumentIngestor.inferKind(from: url.lastPathComponent))
+    let embedder = try ContextualEmbedder()
+    try await embedder.prepare()
+    var worstRatio = 0.0
+    for piece in pieces {
+        let words = SemanticChunker.wordCount(piece.text)
+        let tokens = try embedder.tokenCount(piece.text)
+        let ratio = Double(tokens) / Double(max(words, 1))
+        worstRatio = max(worstRatio, ratio)
+        let flag = tokens >= embedder.maximumTokens ? "  TRUNCATED" : ""
+        if tokens > 200 || !flag.isEmpty {
+            print(String(format: "  [%3d] %3dw -> %3dt  ratio %.2f%@", piece.order, words, tokens, ratio, flag as NSString))
+        }
+    }
+    print(String(format: "worst words->tokens ratio: %.2f  (limit %d tokens)", worstRatio, embedder.maximumTokens))
+    exit(0)
+}
+
+if args.count >= 2, args[1] == "--ingest" {
+    let folder = URL(fileURLWithPath: args.count >= 3 ? args[2] : "datasets/documents")
+    let storeURL = URL(fileURLWithPath: "datasets/knowledge.store")
+    let embedder = try ContextualEmbedder()
+    try await embedder.prepare()
+    let store = try await KnowledgeStore(url: storeURL)
+    let report = try await KnowledgeIndexer(store: store, embedder: embedder).ingest(folder: folder)
+    print("documents: \(report.documents)  chunks: \(report.chunks)  embedMS: \(report.embedMS)")
+    print("embedding dimension: \(embedder.dimension)  token limit: \(embedder.maximumTokens)")
+    print("chunks that hit the token limit: \(report.truncatedChunks)")
+    for skip in report.skipped { print("  skipped \(skip.filename): \(skip.reason)") }
+    exit(0)
+}
+
+if args.count >= 2, args[1] == "--export-chunks" {
+    let out = URL(fileURLWithPath: args.count >= 3 ? args[2] : "datasets/retrieval/chunks.json")
+    let store = try await KnowledgeStore(url: URL(fileURLWithPath: "datasets/knowledge.store"))
+    struct ExportedChunk: Codable {
+        let id: String, document: String, sectionLabel: String, text: String
+        let pageNumber: Int?, order: Int
+    }
+    let chunks = try await store.chunks().map {
+        ExportedChunk(
+            id: $0.id, document: $0.document?.filename ?? "unknown",
+            sectionLabel: $0.sectionLabel, text: $0.text,
+            pageNumber: $0.pageNumber, order: $0.order
+        )
+    }
+    try FileManager.default.createDirectory(
+        at: out.deletingLastPathComponent(), withIntermediateDirectories: true
+    )
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+    try encoder.encode(chunks).write(to: out)
+    print("wrote \(chunks.count) chunks to \(out.path)")
+    exit(0)
+}
+
+if args.count >= 3, args[1] == "--retrieve" {
+    // Batch mode for the harness: reads queries as JSON lines on stdin, writes ranked
+    // chunk ids per query. One process start, one model load, however many queries.
+    let limit = Int(args[2]) ?? 5
+    let embedder = try ContextualEmbedder()
+    try await embedder.prepare()
+    let store = try await KnowledgeStore(url: URL(fileURLWithPath: "datasets/knowledge.store"))
+    let candidates = try await store.candidates()
+    let search = HybridSearch()
+
+    struct Ranked: Codable { let query: String; let hits: [EvidenceHit] }
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.sortedKeys]
+
+    while let line = readLine(strippingNewline: true) {
+        let query = line.trimmingCharacters(in: .whitespacesAndNewlines)
+        if query.isEmpty { continue }
+        let hits = search.search(
+            query: query, queryEmbedding: try embedder.embed(query),
+            in: candidates, limit: limit
+        )
+        let data = try encoder.encode(Ranked(query: query, hits: hits))
+        FileHandle.standardOutput.write(data)
+        FileHandle.standardOutput.write("\n".data(using: .utf8)!)
+    }
+    exit(0)
+}
+
+if args.count >= 3, args[1] == "--search" {
+    let query = args[2]
+    let embedder = try ContextualEmbedder()
+    try await embedder.prepare()
+    let store = try await KnowledgeStore(url: URL(fileURLWithPath: "datasets/knowledge.store"))
+    let candidates = try await store.candidates()
+    let hits = HybridSearch().search(
+        query: query, queryEmbedding: try embedder.embed(query), in: candidates, limit: 5
+    )
+    print("query: \(query)   over \(candidates.count) chunks")
+    for (rank, hit) in hits.enumerated() {
+        let page = hit.pageNumber.map { "p\($0)" } ?? "-"
+        print(String(format: "%d. [%.3f  sem %.3f  bm25 %.2f] %@ %@ %@",
+                     rank + 1, hit.score, hit.semanticScore, hit.keywordScore,
+                     hit.chunkID as NSString, hit.sectionLabel as NSString, page as NSString))
+        print("     \(hit.text.replacingOccurrences(of: "\n", with: " ").prefix(150))")
+    }
+    exit(0)
+}
+
+if args.count == 3, args[1] == "--chunk" {
+    let ingestor = DocumentIngestor()
+    let url = URL(fileURLWithPath: args[2])
+    let text = try ingestor.extractText(from: url)
+    let kind = DocumentIngestor.inferKind(from: url.lastPathComponent)
+    let pieces = SemanticChunker().chunk(text, documentKind: kind)
+    print("file: \(url.lastPathComponent)  kind: \(kind.rawValue)  chars: \(text.count)  chunks: \(pieces.count)")
+    for piece in pieces {
+        let words = SemanticChunker.wordCount(piece.text)
+        let preview = piece.text.replacingOccurrences(of: "\n", with: " ").prefix(110)
+        let page = piece.pageNumber.map { "p\($0)" } ?? "-"
+        print(String(format: "  [%3d] %-24@ %-4@ %3dw  %@", piece.order, piece.sectionLabel as NSString, page as NSString, words, String(preview) as NSString))
+    }
+    exit(0)
+}
+
 if args.count >= 3, args[1] == "--detect" {
     var inputs: [String] = []
     for a in args.dropFirst(2) { if a.hasPrefix("--") { break }; inputs.append(a) }

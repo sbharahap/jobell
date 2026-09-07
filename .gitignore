@@ -5,3 +5,4 @@ DerivedData/
 *.xcodeproj
 *.xcworkspace
 __pycache__/
+datasets/knowledge.store*
