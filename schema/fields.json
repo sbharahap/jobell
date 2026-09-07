@@ -50,10 +50,8 @@
       "filteredOut"
     ],
     "SkillClassification": [
-      "strong",
-      "partial",
-      "gap",
-      "unknown"
+      "evidenced",
+      "notEvidenced"
     ],
     "SalaryPeriod": [
       "hourly",

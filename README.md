@@ -163,6 +163,41 @@ Write queries the way a job posting states a requirement, then tick the chunks t
 back for each. The filter in that screen is a plain substring match, never the search being
 measured: a ranking that suggested its own answers would prove nothing.
 
+## Skill matching
+
+```sh
+printf 'Computer Vision\nKubernetes\n' | ./.build/debug/jobfit-eval --judge x
+```
+
+Each requirement gets its own model call, judged only against the passages retrieved for it. The
+answer is `evidenced` or `notEvidenced`, and those describe the documents rather than the person:
+`evidenced` means the documents show this requirement, not that the user is good at it. An
+earlier version had four classes, and strong against partial could not be defended from a resume
+bullet.
+
+Every claim then goes through `EvidenceValidator`, which is the safety net phase 4 rests on. It
+rejects a claim with no citation, a citation pointing at a chunk that does not exist, and a
+citation to a real chunk that does not mention the skill. It can only ever weaken a claim.
+
+A downgraded claim and a genuine absence both end up `notEvidenced`, so the reason travels with
+the result and the UI must show it: "your documents do not show this" and "something was claimed
+here and could not be checked" are different things to tell someone.
+
+## Measuring skill matching
+
+```sh
+python3 harness/extract_skills.py     # candidate skills from the real posting corpus
+python3 labeler/server.py             # open http://127.0.0.1:8765/skills
+python3 harness/run_skill_eval.py
+```
+
+Say what your documents show for each requirement, not how good you are at it. Skip anything you
+are unsure about: a smaller honest answer key beats a bigger guessed one.
+
+Requirements you mark as not shown become set C, the test that guards the star feature. A single
+false `evidenced` there is a skill resume tailoring could write into a resume you then have to
+defend in an interview, which is why brief 7.2 makes it zero rather than a target.
+
 ## Language
 
 The on-device model reads 23 languages and Indonesian is not one of them. It does not answer

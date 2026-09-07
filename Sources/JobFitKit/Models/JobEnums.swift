@@ -42,8 +42,17 @@ public enum SalaryPeriod: String, Codable, Sendable, CaseIterable {
     case hourly, daily, weekly, monthly, yearly, unspecified
 }
 
+/// Whether the user's documents show a requirement.
+///
+/// Two cases, not four. An earlier version had strong, partial, gap and unknown, and the
+/// distinction between strong and partial could not be defended: nothing in a resume bullet
+/// says whether someone's Python is strong or partial, and brief 6 computes the same tier
+/// either way. Naming a difference the system cannot see invites the reader to believe it.
+///
+/// These describe the *evidence*, never the person. `evidenced` means the documents show this
+/// requirement, not that the user is good at it.
 public enum SkillClassification: String, Codable, Sendable, CaseIterable {
-    case strong, partial, gap, unknown
+    case evidenced, notEvidenced
 }
 
 public enum FitTier: String, Codable, Sendable, CaseIterable {

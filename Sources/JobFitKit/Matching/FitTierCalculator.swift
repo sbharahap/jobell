@@ -9,12 +9,13 @@ public enum FitTierCalculator {
     /// Above this many required skills missing, the posting is not worth the user's evening.
     static let stretchGapLimit = 2
 
-    /// Brief 6 defines the tiers over strong, partial and gap, and does not say what to do with
-    /// `unknown`. Treating it as a pass would be dishonest and treating it as a gap would be
-    /// unfair, since unknown means the system could not verify rather than that the user lacks
-    /// the skill. So it counts against the tier like a gap, and is reported separately in the
-    /// reason, because "you do not have this" and "we could not check this" are different things
-    /// to tell someone.
+    /// Brief 6 defines the tiers over strong, partial and gap. Since strong and partial produce
+    /// the same tier there, collapsing them to `evidenced` changes no outcome.
+    ///
+    /// A requirement that was claimed and failed its check counts against the tier exactly like
+    /// one the documents never showed, but is named separately in the reason. "Your documents do
+    /// not show this" and "something was claimed here and could not be checked" are different
+    /// things to tell someone, and only the first is about them.
     public static func assess(
         eligibility: EligibilityDecision,
         requiredResults: [SkillResult],
@@ -44,8 +45,8 @@ public enum FitTierCalculator {
             break
         }
 
-        let gaps = requiredResults.filter { $0.classification == .gap }
-        let unverified = requiredResults.filter { $0.classification == .unknown }
+        let gaps = requiredResults.filter { $0.classification == .notEvidenced && !$0.wasDowngraded }
+        let unverified = requiredResults.filter(\.wasDowngraded)
         let shortfall = gaps.count + unverified.count
 
         let tier: FitTier
@@ -93,7 +94,7 @@ public enum FitTierCalculator {
         if !unverified.isEmpty {
             // Said plainly and kept apart from the gaps: this is the system admitting a limit,
             // not a judgement about the user.
-            parts.append("Could not be verified either way: \(unverified.map(\.skill).joined(separator: ", ")). That is a limit of the search, not a finding about you.")
+            parts.append("Claimed but not verifiable: \(unverified.map(\.skill).joined(separator: ", ")). That is a limit of the search, not a finding about you.")
         }
         parts.append(eligibility.reason)
         return parts.joined(separator: " ")

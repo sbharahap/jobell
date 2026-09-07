@@ -27,19 +27,21 @@ struct EvidenceValidatorTests {
     @Test("strong with no evidence ids becomes unknown")
     func strongWithoutEvidence() {
         let out = validate(SkillResult(
-            skill: "Computer Vision", classification: .strong,
+            skill: "Computer Vision", classification: .evidenced,
             evidenceIds: [], rationale: "obviously experienced"
         ))
-        #expect(out.classification == .unknown)
+        #expect(out.classification == .notEvidenced)
+        #expect(out.wasDowngraded)
         #expect(out.downgradeReason != nil)
     }
 
     @Test("partial with no evidence ids becomes unknown")
     func partialWithoutEvidence() {
         let out = validate(SkillResult(
-            skill: "Kubernetes", classification: .partial, evidenceIds: [], rationale: ""
+            skill: "Kubernetes", classification: .evidenced, evidenceIds: [], rationale: ""
         ))
-        #expect(out.classification == .unknown)
+        #expect(out.classification == .notEvidenced)
+        #expect(out.wasDowngraded)
     }
 
     // MARK: - Rule 2: a claim citing a chunk that does not exist
@@ -49,20 +51,22 @@ struct EvidenceValidatorTests {
     @Test("an evidence id that matches no chunk becomes unknown")
     func inventedChunkID() {
         let out = validate(SkillResult(
-            skill: "Computer Vision", classification: .strong,
+            skill: "Computer Vision", classification: .evidenced,
             evidenceIds: ["resume#99"], rationale: "cited a chunk that does not exist"
         ))
-        #expect(out.classification == .unknown)
+        #expect(out.classification == .notEvidenced)
+        #expect(out.wasDowngraded)
         #expect(out.evidenceIds.isEmpty)
     }
 
     @Test("one real id does not rescue one invented id")
     func mixedRealAndInvented() {
         let out = validate(SkillResult(
-            skill: "Computer Vision", classification: .strong,
+            skill: "Computer Vision", classification: .evidenced,
             evidenceIds: ["resume#1", "resume#99"], rationale: ""
         ))
-        #expect(out.classification == .unknown)
+        #expect(out.classification == .notEvidenced)
+        #expect(out.wasDowngraded)
     }
 
     // MARK: - Rule 3: a claim whose cited chunk does not contain the skill
@@ -70,10 +74,11 @@ struct EvidenceValidatorTests {
     @Test("a real chunk that does not mention the skill becomes unknown")
     func chunkDoesNotContainSkill() {
         let out = validate(SkillResult(
-            skill: "Kubernetes", classification: .strong,
+            skill: "Kubernetes", classification: .evidenced,
             evidenceIds: ["resume#1"], rationale: "cited a real chunk about something else"
         ))
-        #expect(out.classification == .unknown)
+        #expect(out.classification == .notEvidenced)
+        #expect(out.wasDowngraded)
     }
 
     /// Generic words that travel with a skill must not be enough. If "model" and "training"
@@ -81,10 +86,11 @@ struct EvidenceValidatorTests {
     @Test("generic co-occurring words are not evidence")
     func genericWordsAreNotEvidence() {
         let out = validate(SkillResult(
-            skill: "Machine Learning", classification: .strong,
+            skill: "Machine Learning", classification: .evidenced,
             evidenceIds: ["resume#4"], rationale: "chunk says model and dataset"
         ))
-        #expect(out.classification == .unknown)
+        #expect(out.classification == .notEvidenced)
+        #expect(out.wasDowngraded)
     }
 
     // MARK: - What must survive
@@ -92,10 +98,10 @@ struct EvidenceValidatorTests {
     @Test("a claim naming the skill outright survives")
     func literalMatchSurvives() {
         let out = validate(SkillResult(
-            skill: "Computer Science", classification: .strong,
+            skill: "Computer Science", classification: .evidenced,
             evidenceIds: ["resume#3"], rationale: "degree stated"
         ))
-        #expect(out.classification == .strong)
+        #expect(out.classification == .evidenced)
         #expect(out.downgradeReason == nil)
     }
 
@@ -104,40 +110,59 @@ struct EvidenceValidatorTests {
     @Test("a more specific technology counts as evidence of the concept")
     func narrowerTermCountsAsEvidence() {
         let out = validate(SkillResult(
-            skill: "Computer Vision", classification: .strong,
+            skill: "Computer Vision", classification: .evidenced,
             evidenceIds: ["resume#1"], rationale: "U2-Net and YOLOv8"
         ))
-        #expect(out.classification == .strong)
+        #expect(out.classification == .evidenced)
     }
 
     @Test("a spelling variant counts as evidence")
     func aliasCountsAsEvidence() {
         let out = validate(SkillResult(
-            skill: "LLM", classification: .partial,
+            skill: "LLM", classification: .evidenced,
             evidenceIds: ["resume#2"], rationale: "Llama-3.2 quantized"
         ))
-        #expect(out.classification == .partial)
+        #expect(out.classification == .evidenced)
     }
 
     // MARK: - Direction
 
-    /// gap and unknown assert nothing about the user, so they need no evidence and must never
-    /// be strengthened by the validator.
-    @Test("gap and unknown pass through untouched", arguments: [SkillClassification.gap, .unknown])
-    func negativeClassificationsUntouched(_ classification: SkillClassification) {
+    /// notEvidenced asserts nothing about the user, so it needs no evidence, and the validator
+    /// must never turn it into a claim.
+    @Test("notEvidenced passes through untouched")
+    func negativeClassificationUntouched() {
         let out = validate(SkillResult(
-            skill: "Kubernetes", classification: classification,
+            skill: "Kubernetes", classification: .notEvidenced,
             evidenceIds: [], rationale: "not found in documents"
         ))
-        #expect(out.classification == classification)
+        #expect(out.classification == .notEvidenced)
         #expect(out.downgradeReason == nil)
+    }
+
+    /// The distinction the two classes cannot carry on their own: a genuine absence and a claim
+    /// that failed its check both land on notEvidenced, and only the second is marked. Telling
+    /// someone their documents lack a skill, when really a citation could not be verified, is a
+    /// different and worse statement.
+    @Test("a genuine absence is not marked as a failed check")
+    func absenceIsNotAFailedCheck() {
+        let absent = validate(SkillResult(
+            skill: "Kubernetes", classification: .notEvidenced, evidenceIds: [], rationale: ""
+        ))
+        #expect(!absent.wasDowngraded)
+
+        let failed = validate(SkillResult(
+            skill: "Kubernetes", classification: .evidenced,
+            evidenceIds: ["resume#99"], rationale: ""
+        ))
+        #expect(failed.classification == .notEvidenced)
+        #expect(failed.wasDowngraded)
     }
 
     /// The validator is a one-way ratchet. It may weaken a claim and may never strengthen one,
     /// whatever the input, or it would become a second source of invention.
     @Test("the validator never strengthens a claim")
     func neverStrengthens() {
-        let order: [SkillClassification: Int] = [.gap: 0, .unknown: 1, .partial: 2, .strong: 3]
+        let order: [SkillClassification: Int] = [.notEvidenced: 0, .evidenced: 1]
         for classification in SkillClassification.allCases {
             for ids in [[], ["resume#1"], ["resume#99"], ["resume#1", "resume#4"]] {
                 let out = validate(SkillResult(
@@ -152,10 +177,10 @@ struct EvidenceValidatorTests {
     @Test("surviving evidence keeps only the ids that actually support the claim")
     func evidenceIsPruned() {
         let out = validate(SkillResult(
-            skill: "Computer Vision", classification: .strong,
+            skill: "Computer Vision", classification: .evidenced,
             evidenceIds: ["resume#1", "resume#3"], rationale: ""
         ))
-        #expect(out.classification == .strong)
+        #expect(out.classification == .evidenced)
         #expect(out.evidenceIds == ["resume#1"])
     }
 }
@@ -178,15 +203,20 @@ struct FitTierTests {
 
     func result(_ skill: String, _ classification: SkillClassification) -> SkillResult {
         SkillResult(skill: skill, classification: classification,
-                    evidenceIds: classification == .strong || classification == .partial ? ["c1"] : [],
-                    rationale: "")
+                    evidenceIds: classification == .evidenced ? ["c1"] : [], rationale: "")
+    }
+
+    /// A requirement that was claimed and failed its check: notEvidenced, but marked.
+    func unverified(_ skill: String) -> SkillResult {
+        SkillResult(skill: skill, classification: .notEvidenced, evidenceIds: [],
+                    rationale: "", downgradeReason: "evidenced -> notEvidenced: cited chunks that do not exist")
     }
 
     @Test("every requirement demonstrated is a strong fit")
     func strongFit() {
         let out = FitTierCalculator.assess(
             eligibility: passes,
-            requiredResults: [result("Python", .strong), result("SQL", .partial)]
+            requiredResults: [result("Python", .evidenced), result("SQL", .evidenced)]
         )
         #expect(out.tier == .strongFit)
     }
@@ -194,12 +224,13 @@ struct FitTierTests {
     @Test("up to two gaps is a stretch, more is not ready")
     func gapThresholds() {
         let two = FitTierCalculator.assess(eligibility: passes, requiredResults: [
-            result("Python", .strong), result("Go", .gap), result("Rust", .gap),
+            result("Python", .evidenced), result("Go", .notEvidenced), result("Rust", .notEvidenced),
         ])
         #expect(two.tier == .stretchFit)
 
         let three = FitTierCalculator.assess(eligibility: passes, requiredResults: [
-            result("Python", .strong), result("Go", .gap), result("Rust", .gap), result("C#", .gap),
+            result("Python", .evidenced), result("Go", .notEvidenced),
+            result("Rust", .notEvidenced), result("C#", .notEvidenced),
         ])
         #expect(three.tier == .notReady)
     }
@@ -210,7 +241,7 @@ struct FitTierTests {
     func eligibilityOutranksAPerfectMatch() {
         let out = FitTierCalculator.assess(
             eligibility: blocked,
-            requiredResults: [result("Python", .strong), result("SQL", .strong)]
+            requiredResults: [result("Python", .evidenced), result("SQL", .evidenced)]
         )
         #expect(out.tier == .filteredOut)
         // The quote has to reach the user, or they cannot judge the call or override it.
@@ -220,28 +251,29 @@ struct FitTierTests {
     @Test("unsettled eligibility goes to review, never silently dropped")
     func unclearGoesToReview() {
         let out = FitTierCalculator.assess(
-            eligibility: unsettled, requiredResults: [result("Python", .strong)]
+            eligibility: unsettled, requiredResults: [result("Python", .evidenced)]
         )
         #expect(out.tier == .needsReview)
     }
 
-    /// unknown means the search could not verify, not that the user lacks the skill. It counts
-    /// against the tier, and the reason has to say which of the two it is.
-    @Test("unverified skills count against the tier but read differently from gaps")
-    func unknownIsNotAGap() {
+    /// A failed check counts against the tier, and the reason has to say it was a failed check
+    /// rather than an absence, because only one of those is about the user.
+    @Test("an unverifiable claim counts against the tier but reads differently from a gap")
+    func unverifiedIsNotAGap() {
         let out = FitTierCalculator.assess(eligibility: passes, requiredResults: [
-            result("Python", .strong), result("Kubernetes", .unknown),
+            result("Python", .evidenced), unverified("Kubernetes"),
         ])
         #expect(out.tier == .stretchFit)
-        #expect(out.reason.contains("Could not be verified"))
+        #expect(out.reason.contains("Claimed but not verifiable"))
         #expect(out.reason.contains("limit of the search"))
         #expect(out.gaps.isEmpty)
+        #expect(out.unverified.count == 1)
     }
 
     @Test("the reason is never a percentage")
     func noPercentages() {
         let out = FitTierCalculator.assess(eligibility: passes, requiredResults: [
-            result("Python", .strong), result("Go", .gap),
+            result("Python", .evidenced), result("Go", .notEvidenced),
         ])
         #expect(!out.reason.contains("%"))
     }

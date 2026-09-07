@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Skill Answer Key</title>
+<style>
+  :root { --bg:#f6f6f4; --panel:#fff; --ink:#1b1b1a; --muted:#6b6b66; --line:#dedcd6;
+          --yes:#2f5d50; --no:#8a4b1e; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.5 -apple-system, system-ui, sans-serif; background:var(--bg); color:var(--ink); }
+  header { display:flex; gap:14px; align-items:center; padding:10px 16px; background:var(--panel);
+           border-bottom:1px solid var(--line); position:sticky; top:0; z-index:5; }
+  header h1 { font-size:15px; margin:0; font-weight:600; }
+  .grow { flex:1; }
+  .muted { color:var(--muted); }
+  main { padding:16px; max-width:1000px; margin:0 auto; }
+  .banner { background:#eef2f0; border:1px solid var(--line); padding:11px 13px; border-radius:6px;
+            font-size:13px; margin-bottom:16px; }
+  h2 { font-size:13px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted);
+       margin:22px 0 8px; font-weight:600; }
+  .row { display:flex; align-items:center; gap:10px; padding:7px 10px; background:var(--panel);
+         border:1px solid var(--line); border-radius:6px; margin-bottom:5px; }
+  .row .name { flex:1; }
+  .row .n { font-size:11px; color:var(--muted); min-width:70px; text-align:right; }
+  .row.done-yes { border-color:var(--yes); background:#eef4f1; }
+  .row.done-no { border-color:var(--no); background:#fdf3e7; }
+  .pick { display:flex; gap:0; }
+  .pick button { border:1px solid var(--line); background:#fff; padding:4px 11px; cursor:pointer; font-size:12px; }
+  .pick button:first-child { border-radius:5px 0 0 5px; }
+  .pick button:last-child { border-radius:0 5px 5px 0; border-left:0; }
+  .pick button.on-yes { background:var(--yes); color:#fff; border-color:var(--yes); font-weight:600; }
+  .pick button.on-no { background:var(--no); color:#fff; border-color:var(--no); font-weight:600; }
+  #status { font-size:12px; color:var(--yes); min-height:16px; }
+  a { color:var(--yes); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Skill Answer Key</h1>
+  <span id="progress" class="muted"></span>
+  <span class="grow"></span>
+  <span id="status"></span>
+  <a href="/retrieval">Evidence labeler</a>
+</header>
+
+<main>
+  <div class="banner">
+    For each requirement, say what <strong>your own documents</strong> show, not how good you are
+    at it. <strong>Shown</strong> means your resume or portfolio demonstrates it.
+    <strong>Not shown</strong> means they do not, whether or not you have the skill elsewhere.
+    <br><br>
+    This is an answer key for testing the matcher. It never reaches the app, and the app needs no
+    labels from anyone to run. Skip anything you are unsure about; a smaller honest key beats a
+    bigger guessed one. The count beside each name is how many of 400 real postings ask for it.
+  </div>
+  <div id="groups"></div>
+</main>
+
+<script>
+let candidates = [], labels = {}, fromRetrieval = [];
+const $ = (id) => document.getElementById(id);
+
+async function boot() {
+  const data = await (await fetch("/api/setb/candidates")).json();
+  candidates = data.candidates || [];
+  fromRetrieval = data.fromRetrieval || [];
+  for (const row of data.labels || []) labels[row.skill] = row.classification;
+  render();
+}
+
+function render() {
+  const host = $("groups");
+  host.innerHTML = "";
+  // The retrieval queries come first: they are real posting sentences the user already
+  // reasoned about, so they are the fastest rows to settle.
+  const groups = {};
+  for (const item of fromRetrieval) (groups[item.group] ||= []).push(item);
+  for (const item of candidates) (groups[item.group] ||= []).push(item);
+
+  let done = 0;
+  const total = fromRetrieval.length + candidates.length;
+  for (const [group, items] of Object.entries(groups)) {
+    const heading = document.createElement("h2");
+    heading.textContent = group;
+    host.appendChild(heading);
+    for (const item of items) {
+      const chosen = labels[item.skill];
+      if (chosen) done++;
+      const row = document.createElement("div");
+      row.className = "row" + (chosen === "evidenced" ? " done-yes" : chosen === "notEvidenced" ? " done-no" : "");
+
+      const name = document.createElement("span");
+      name.className = "name";
+      name.textContent = item.skill;
+      row.appendChild(name);
+
+      const count = document.createElement("span");
+      count.className = "n";
+      count.textContent = item.postings ? `${item.postings} postings` : "";
+      row.appendChild(count);
+
+      const pick = document.createElement("span");
+      pick.className = "pick";
+      for (const [value, label, cls] of [["evidenced", "Shown", "on-yes"], ["notEvidenced", "Not shown", "on-no"]]) {
+        const button = document.createElement("button");
+        button.textContent = label;
+        if (chosen === value) button.className = cls;
+        button.onclick = () => choose(item, chosen === value ? null : value);
+        pick.appendChild(button);
+      }
+      row.appendChild(pick);
+      host.appendChild(row);
+    }
+  }
+  $("progress").textContent = `${done} / ${total} settled`;
+}
+
+async function choose(item, classification) {
+  if (classification) labels[item.skill] = classification;
+  else delete labels[item.skill];
+  await fetch("/api/setb/label", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      skill: item.skill,
+      classification,
+      source: item.postings ? "catalogue" : "retrieval-query",
+    }),
+  });
+  $("status").textContent = "saved";
+  setTimeout(() => ($("status").textContent = ""), 900);
+  render();
+}
+
+boot();
+</script>
+</body>
+</html>

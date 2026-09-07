@@ -71,8 +71,9 @@ public struct SkillMatcher: Sendable {
         // answer from its own knowledge of the world rather than from this person's documents.
         guard !hits.isEmpty else {
             return SkillResult(
-                skill: skill, classification: .unknown, evidenceIds: [],
-                rationale: "No passage in your documents came back for this requirement."
+                skill: skill, classification: .notEvidenced, evidenceIds: [],
+                rationale: "No passage in your documents came back for this requirement.",
+                downgradeReason: "search returned nothing, so nothing could be assessed"
             )
         }
 
@@ -92,7 +93,7 @@ public struct SkillMatcher: Sendable {
 
         return SkillResult(
             skill: skill,
-            classification: SkillClassification(rawValue: draft.classification.rawValue) ?? .unknown,
+            classification: SkillClassification(rawValue: draft.classification.rawValue) ?? .notEvidenced,
             evidenceIds: draft.evidenceIds,
             rationale: draft.rationale
         )

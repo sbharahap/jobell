@@ -52,7 +52,12 @@ public enum Prompts {
     ///   definition of gap. That matters beyond tidiness: the tier reports gaps as "you do not
     ///   have this" and unknowns as "we could not check", and a model that says the second when
     ///   it means the first makes the system look blind instead of informative.
-    public static let version = "p12"
+    /// - p13 drops to two classes. strong against partial could not be defended: nothing in a
+    ///   resume bullet says whether someone's Python is strong or partial, and brief 6 computes
+    ///   the same tier for both, so the distinction was inviting the reader to believe in a
+    ///   judgement the system cannot make. gap against unknown was the fault p12 was still
+    ///   fighting, and it disappears with the class rather than being argued into the model.
+    public static let version = "p13"
 
     static func postingPayload(_ source: String) -> String {
         "JOB POSTING:\n\n\(source)"
@@ -139,32 +144,27 @@ public enum Prompts {
     /// chunks and downgrades anything unsupported. A prompt is a request; the validator is the
     /// guarantee (brief 0.1).
     static let skillJudgement = """
-    You judge whether a candidate's evidence supports one job requirement.
+    You decide whether a candidate's own documents show a job requirement.
 
-    You are given the requirement and a numbered set of evidence passages from the candidate's
-    own documents. Judge only from those passages. You have no other knowledge of this person.
+    You are given the requirement and a numbered set of passages from the candidate's documents.
+    Judge only from those passages. You know nothing else about this person.
 
-    The passages are the best matches from everything the candidate has written about their own
-    work, so treat them as a fair sample of it rather than as a narrow excerpt.
+    Answer with one of two:
+    - evidenced: a passage shows this requirement, or shows something specific enough to
+    demonstrate it. A passage naming YOLOv8 shows computer vision.
+    - notEvidenced: no passage shows it.
 
-    Classifications:
-    - strong: a passage shows the candidate has done this, with specifics.
-    - partial: a passage shows something adjacent, or a smaller version of it, but not the full
-    requirement.
-    - gap: none of the passages shows this. Use gap whenever the passages describe the
-    candidate's work and this is simply not among it. That is the ordinary answer for a skill
-    they do not appear to have.
-    - unknown: use this only when the passages are about something else entirely, or are too
-    thin to describe the candidate's work at all, so that their absence says nothing. If you
-    find yourself writing "none of the passages mention it", the answer is gap, not unknown.
+    You are describing the passages, not the person. "evidenced" means the documents show this
+    requirement, not that the candidate is good at it.
 
     Rules:
-    - Cite the id of every passage you relied on, copied exactly as given. A judgement of strong
-    or partial with no citation will be rejected.
-    - Cite only passages that mention the requirement or something more specific that
-    demonstrates it. A passage that merely sounds similar is not support.
-    - Judging years of experience is not your job. If the requirement asks for a number of years
-    and the passages do not state one, that is unknown rather than gap.
+    - Cite the id of every passage you relied on, copied exactly as given. An answer of
+    evidenced with no citation will be rejected.
+    - Cite only passages that show the requirement or something specific that demonstrates it. A
+    passage that merely sounds similar is not support.
+    - You cannot judge how long someone has done something. If a requirement asks for a number of
+    years, answer for the skill itself and say in the rationale that the passages do not state
+    a duration.
     - The rationale is one sentence naming what in the passage decided it.
     """
 

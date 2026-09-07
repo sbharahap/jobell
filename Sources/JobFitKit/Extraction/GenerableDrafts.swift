@@ -90,7 +90,7 @@ struct JobRequirementsDraft {
 
 @Generable
 enum GenSkillClassification: String, CaseIterable {
-    case strong, partial, gap, unknown
+    case evidenced, notEvidenced
 }
 
 /// One skill judged against evidence. Flat, uniquely named, and asked for one skill at a time

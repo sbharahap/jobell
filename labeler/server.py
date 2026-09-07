@@ -24,6 +24,11 @@ SCHEMA = ROOT / "schema" / "fields.json"
 HERE = Path(__file__).resolve().parent
 IMAGE_EXT = {".png", ".jpg", ".jpeg", ".heic", ".webp"}
 
+SETB = {
+    "candidates": ROOT / "datasets" / "setB" / "candidate-skills.json",
+    "labels": ROOT / "datasets" / "setB" / "labels.jsonl",
+}
+
 RETRIEVAL = {
     "chunks": ROOT / "datasets" / "retrieval" / "chunks.json",
     "labels": ROOT / "datasets" / "retrieval" / "labels.jsonl",
@@ -187,10 +192,23 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {"chunks": json.loads(RETRIEVAL["chunks"].read_text(encoding="utf-8"))})
         if path == "/api/retrieval/labels":
             return self._send(200, {"labels": read_jsonl(RETRIEVAL["labels"])})
+        if path == "/api/setb/candidates":
+            if not SETB["candidates"].exists():
+                return self._send(200, {"candidates": [], "error": "run harness/extract_skills.py first"})
+            return self._send(200, {
+                "candidates": json.loads(SETB["candidates"].read_text(encoding="utf-8")),
+                "labels": read_jsonl(SETB["labels"]),
+                "fromRetrieval": [
+                    {"skill": r["query"], "group": "From your retrieval queries"}
+                    for r in read_jsonl(RETRIEVAL["labels"])
+                ],
+            })
         if path in ("/", "/index.html"):
             return self._send(200, (HERE / "index.html").read_bytes(), "text/html; charset=utf-8")
         if path in ("/retrieval", "/retrieval.html"):
             return self._send(200, (HERE / "retrieval.html").read_bytes(), "text/html; charset=utf-8")
+        if path in ("/skills", "/skills.html"):
+            return self._send(200, (HERE / "skills.html").read_bytes(), "text/html; charset=utf-8")
         if path == "/api/schema":
             return self._send(200, json.loads(SCHEMA.read_text(encoding="utf-8")))
 
@@ -243,6 +261,25 @@ class Handler(BaseHTTPRequestHandler):
                 })
             rows.sort(key=lambda r: r["query"])
             write_jsonl_atomic(RETRIEVAL["labels"], rows)
+            return self._send(200, {"saved": True, "total": len(rows)})
+
+        if route == "/api/setb/label":
+            # One row per requirement: what the user's own documents actually show. This is the
+            # answer key for skill matching, never read by the app itself (brief 7).
+            skill = payload.get("skill", "").strip()
+            if not skill:
+                return self._send(400, {"error": "skill is required"})
+            rows = [r for r in read_jsonl(SETB["labels"]) if r["skill"] != skill]
+            if payload.get("classification"):
+                rows.append({
+                    "skill": skill,
+                    "classification": payload["classification"],
+                    "source": payload.get("source", "catalogue"),
+                    "notes": payload.get("notes", ""),
+                    "labeled_at": datetime.now(timezone.utc).isoformat(),
+                })
+            rows.sort(key=lambda r: r["skill"])
+            write_jsonl_atomic(SETB["labels"], rows)
             return self._send(200, {"saved": True, "total": len(rows)})
 
         if route == "/api/retrieval/delete":

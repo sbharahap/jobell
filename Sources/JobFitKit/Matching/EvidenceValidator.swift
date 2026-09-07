@@ -24,10 +24,8 @@ public struct EvidenceValidator: Sendable {
 
     /// The pseudocode in brief 6, in order.
     public func validate(_ result: SkillResult) -> SkillResult {
-        // gap and unknown make no claim about the user, so there is nothing to substantiate.
-        guard result.classification == .strong || result.classification == .partial else {
-            return result
-        }
+        // notEvidenced makes no claim about the user, so there is nothing to substantiate.
+        guard result.classification == .evidenced else { return result }
 
         guard !result.evidenceIds.isEmpty else {
             return downgrade(result, "no evidence was cited")
@@ -62,7 +60,9 @@ public struct EvidenceValidator: Sendable {
     private func downgrade(_ result: SkillResult, _ reason: String) -> SkillResult {
         SkillResult(
             skill: result.skill,
-            classification: .unknown,
+            // Downgrades only ever move towards "not shown". The reason field carries why,
+            // because the user must not read a failed check as a verdict about them.
+            classification: .notEvidenced,
             evidenceIds: [],
             rationale: result.rationale,
             downgradeReason: "\(result.classification.rawValue) -> unknown: \(reason)"

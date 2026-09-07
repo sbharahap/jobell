@@ -1,0 +1,322 @@
+[
+  {
+    "skill": "security",
+    "group": "Practice",
+    "postings": 45
+  },
+  {
+    "skill": "Go",
+    "group": "Languages",
+    "postings": 39
+  },
+  {
+    "skill": "Python",
+    "group": "Languages",
+    "postings": 32
+  },
+  {
+    "skill": "SQL",
+    "group": "Languages",
+    "postings": 20
+  },
+  {
+    "skill": "R",
+    "group": "Languages",
+    "postings": 15
+  },
+  {
+    "skill": "mentoring",
+    "group": "Practice",
+    "postings": 14
+  },
+  {
+    "skill": "AWS",
+    "group": "Infrastructure",
+    "postings": 12
+  },
+  {
+    "skill": "Azure",
+    "group": "Infrastructure",
+    "postings": 12
+  },
+  {
+    "skill": "Power BI",
+    "group": "Data and ML",
+    "postings": 12
+  },
+  {
+    "skill": "Agile",
+    "group": "Practice",
+    "postings": 8
+  },
+  {
+    "skill": "CI/CD",
+    "group": "Infrastructure",
+    "postings": 8
+  },
+  {
+    "skill": "GCP",
+    "group": "Infrastructure",
+    "postings": 8
+  },
+  {
+    "skill": "Git",
+    "group": "Practice",
+    "postings": 8
+  },
+  {
+    "skill": "Java",
+    "group": "Languages",
+    "postings": 8
+  },
+  {
+    "skill": "TypeScript",
+    "group": "Languages",
+    "postings": 8
+  },
+  {
+    "skill": "Golang",
+    "group": "Languages",
+    "postings": 7
+  },
+  {
+    "skill": "JavaScript",
+    "group": "Languages",
+    "postings": 7
+  },
+  {
+    "skill": "Kubernetes",
+    "group": "Infrastructure",
+    "postings": 7
+  },
+  {
+    "skill": "LLM",
+    "group": "AI systems",
+    "postings": 7
+  },
+  {
+    "skill": "Tableau",
+    "group": "Data and ML",
+    "postings": 7
+  },
+  {
+    "skill": "Node.js",
+    "group": "Web and mobile",
+    "postings": 6
+  },
+  {
+    "skill": "React",
+    "group": "Web and mobile",
+    "postings": 6
+  },
+  {
+    "skill": "Angular",
+    "group": "Web and mobile",
+    "postings": 5
+  },
+  {
+    "skill": "CSS",
+    "group": "Web and mobile",
+    "postings": 5
+  },
+  {
+    "skill": "Databricks",
+    "group": "Data and ML",
+    "postings": 5
+  },
+  {
+    "skill": "Flutter",
+    "group": "Web and mobile",
+    "postings": 5
+  },
+  {
+    "skill": "HTML",
+    "group": "Web and mobile",
+    "postings": 5
+  },
+  {
+    "skill": "Snowflake",
+    "group": "Data and ML",
+    "postings": 5
+  },
+  {
+    "skill": "pandas",
+    "group": "Data and ML",
+    "postings": 5
+  },
+  {
+    "skill": "C#",
+    "group": "Languages",
+    "postings": 4
+  },
+  {
+    "skill": "Kafka",
+    "group": "Infrastructure",
+    "postings": 4
+  },
+  {
+    "skill": "Next.js",
+    "group": "Web and mobile",
+    "postings": 4
+  },
+  {
+    "skill": "NumPy",
+    "group": "Data and ML",
+    "postings": 4
+  },
+  {
+    "skill": "Airflow",
+    "group": "Data and ML",
+    "postings": 3
+  },
+  {
+    "skill": "C++",
+    "group": "Languages",
+    "postings": 3
+  },
+  {
+    "skill": "Docker",
+    "group": "Infrastructure",
+    "postings": 3
+  },
+  {
+    "skill": "PHP",
+    "group": "Languages",
+    "postings": 3
+  },
+  {
+    "skill": "PostgreSQL",
+    "group": "Databases",
+    "postings": 3
+  },
+  {
+    "skill": "PyTorch",
+    "group": "Data and ML",
+    "postings": 3
+  },
+  {
+    "skill": "RAG",
+    "group": "AI systems",
+    "postings": 3
+  },
+  {
+    "skill": "Rails",
+    "group": "Web and mobile",
+    "postings": 3
+  },
+  {
+    "skill": "Ruby",
+    "group": "Languages",
+    "postings": 3
+  },
+  {
+    "skill": "Scala",
+    "group": "Languages",
+    "postings": 3
+  },
+  {
+    "skill": "Terraform",
+    "group": "Infrastructure",
+    "postings": 3
+  },
+  {
+    "skill": "dbt",
+    "group": "Data and ML",
+    "postings": 3
+  },
+  {
+    "skill": "on-call",
+    "group": "Practice",
+    "postings": 3
+  },
+  {
+    "skill": "recommendation systems",
+    "group": "AI systems",
+    "postings": 3
+  },
+  {
+    "skill": "system design",
+    "group": "Practice",
+    "postings": 3
+  },
+  {
+    "skill": "FastAPI",
+    "group": "Web and mobile",
+    "postings": 2
+  },
+  {
+    "skill": "Flask",
+    "group": "Web and mobile",
+    "postings": 2
+  },
+  {
+    "skill": "LangChain",
+    "group": "AI systems",
+    "postings": 2
+  },
+  {
+    "skill": "Laravel",
+    "group": "Web and mobile",
+    "postings": 2
+  },
+  {
+    "skill": "MySQL",
+    "group": "Databases",
+    "postings": 2
+  },
+  {
+    "skill": "NLP",
+    "group": "AI systems",
+    "postings": 2
+  },
+  {
+    "skill": "REST API",
+    "group": "Practice",
+    "postings": 2
+  },
+  {
+    "skill": "React Native",
+    "group": "Web and mobile",
+    "postings": 2
+  },
+  {
+    "skill": "Rust",
+    "group": "Languages",
+    "postings": 2
+  },
+  {
+    "skill": "Scrum",
+    "group": "Practice",
+    "postings": 2
+  },
+  {
+    "skill": "Spark",
+    "group": "Data and ML",
+    "postings": 2
+  },
+  {
+    "skill": "Spring",
+    "group": "Web and mobile",
+    "postings": 2
+  },
+  {
+    "skill": "Swift",
+    "group": "Languages",
+    "postings": 2
+  },
+  {
+    "skill": "TensorFlow",
+    "group": "Data and ML",
+    "postings": 2
+  },
+  {
+    "skill": "Vue",
+    "group": "Web and mobile",
+    "postings": 2
+  },
+  {
+    "skill": "gRPC",
+    "group": "Infrastructure",
+    "postings": 2
+  }
+]
