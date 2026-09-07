@@ -28,11 +28,11 @@ def read_jsonl(path):
     return [json.loads(line) for line in path.read_text(encoding="utf-8").split("\n") if line.strip()]
 
 
-def rank_all(queries, limit):
+def rank_all(queries, limit, weight=0.7):
     """One subprocess for every query together: the embedding model takes seconds to load and
     reloading it per query would dominate the measurement."""
     proc = subprocess.run(
-        [str(BINARY), "--retrieve", str(limit)],
+        [str(BINARY), "--retrieve", str(limit), str(weight)],
         input="\n".join(queries), capture_output=True, text=True, cwd=ROOT,
     )
     if proc.returncode != 0:
@@ -48,6 +48,8 @@ def rank_all(queries, limit):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--k", type=int, action="append", help="cut-offs to report (default 1, 3, 5, 10)")
+    parser.add_argument("--weight", type=float, default=0.7, help="semantic weight, 0 is BM25 only")
+    parser.add_argument("--sweep", action="store_true", help="try a range of weights and print recall for each")
     args = parser.parse_args()
     cutoffs = sorted(args.k or [1, 3, 5, 10])
 
@@ -63,7 +65,26 @@ def main():
     total_chunks = len(json.loads(
         (ROOT / "datasets" / "retrieval" / "chunks.json").read_text(encoding="utf-8")
     ))
-    ranked = rank_all([row["query"] for row in labels], total_chunks)
+    if args.sweep:
+        print(f"{'weight':>7} {'r@1':>6} {'r@3':>6} {'r@5':>6} {'r@10':>6} {'att@5':>6}")
+        for weight in [0.0, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 1.0]:
+            ranked = rank_all([row["query"] for row in labels], total_chunks, weight)
+            row = {}
+            for k in [1, 3, 5, 10]:
+                recalls, attainable = [], []
+                for label in labels:
+                    relevant = set(label["relevantChunkIds"])
+                    returned = [h["chunkID"] for h in ranked.get(label["query"], [])][:k]
+                    found = len(relevant & set(returned))
+                    recalls.append(found / len(relevant))
+                    attainable.append(found / min(k, len(relevant)))
+                row[k] = statistics.mean(recalls)
+                if k == 5:
+                    row["att5"] = statistics.mean(attainable)
+            print(f"{weight:>7.1f} {row[1]:>6.3f} {row[3]:>6.3f} {row[5]:>6.3f} {row[10]:>6.3f} {row['att5']:>6.3f}")
+        return
+
+    ranked = rank_all([row["query"] for row in labels], total_chunks, args.weight)
 
     per_query = []
     for row in labels:

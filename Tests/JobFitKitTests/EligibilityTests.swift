@@ -201,3 +201,50 @@ struct EligibilityProfileTests {
         #expect(RegionCoverage.evaluate(regionLabel: "US, LATAM", for: indonesia) == .notCovered)
     }
 }
+
+@Suite("Skill vocabulary")
+struct SkillVocabularyTests {
+    let vocabulary = SkillVocabulary()
+
+    /// Brief 5: "PyTorch", "pytorch" and "Torch" are one skill. Without this, matching fails
+    /// for reasons unrelated to the model's ability.
+    @Test("spelling variants normalise to one canonical name", arguments: [
+        ("pytorch", "PyTorch"), ("Torch", "PyTorch"), ("PyTorch", "PyTorch"),
+        ("postgres", "PostgreSQL"), ("cv2", "OpenCV"), ("keras", "TensorFlow"),
+    ])
+    func normalises(_ written: String, _ expected: String) {
+        #expect(vocabulary.canonical(for: written) == expected)
+    }
+
+    /// An unknown skill passes through rather than vanishing. The vocabulary is incomplete by
+    /// nature, and dropping a real skill is worse than failing to normalise it.
+    @Test("an unknown skill is passed through, not dropped")
+    func unknownPassesThrough() {
+        #expect(vocabulary.canonical(for: "Elixir") == "Elixir")
+    }
+
+    /// The measured failure this exists for: a posting asks for the concept, the evidence names
+    /// the tool, and neither BM25 nor the flat vectors bridge the two.
+    @Test("a concept expands to the tools that evidence it")
+    func expandsConceptToTools() {
+        let terms = vocabulary.expansionTerms(for: "modern computer vision techniques")
+        #expect(terms.contains("YOLO"))
+        #expect(terms.contains("object detection"))
+        #expect(terms.contains("OpenCV"))
+    }
+
+    /// One-way on purpose: PyTorch is evidence of deep learning, and "deep learning" on its own
+    /// is not evidence of PyTorch.
+    @Test("expansion does not run from the specific back to the general")
+    func expansionIsOneWay() {
+        let fromConcept = vocabulary.expansionTerms(for: "deep learning")
+        #expect(fromConcept.contains("PyTorch"))
+        let fromTool = vocabulary.expansionTerms(for: "PyTorch")
+        #expect(!fromTool.contains("Deep Learning"))
+    }
+
+    @Test("a query naming nothing in the vocabulary expands to nothing")
+    func noSpuriousExpansion() {
+        #expect(vocabulary.expansionTerms(for: "willingness to relocate").isEmpty)
+    }
+}

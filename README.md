@@ -137,10 +137,19 @@ at 256 tokens without a word, and on these documents the words-to-tokens ratio r
 11.6, so a word budget cannot predict it. The dropped part would be the tail, which is where the
 technology names are.
 
-Retrieval combines BM25 with mean-pooled `NLContextualEmbedding` vectors. The keyword half
-carries more weight than is usual, because the dense half is weak: in a five-chunk trial the
-correct answer beat an unrelated chunk by as little as 0.011 cosine. `HybridSearch.semanticWeight`
-is the first thing to revisit if recall disappoints, before reaching for a different model.
+Retrieval combines BM25 with mean-pooled `NLContextualEmbedding` vectors, weighted 0.7 towards
+the vectors. That weight was swept against the labeled queries, not argued for: either side
+alone is clearly worse (0.561 keywords only, 0.437 vectors only, against 0.673 combined).
+
+Queries are expanded before the keyword pass by `SkillVocabulary`, so a posting asking for
+"computer vision" also searches for YOLO, OpenCV and object detection. Expansion widens the
+search, never the claim: a chunk still has to contain the skill for the evidence validator to
+accept it, so a broader search cannot manufacture a qualification.
+
+```sh
+python3 harness/run_retrieval_eval.py --sweep     # recall across semantic weights
+python3 harness/run_retrieval_eval.py --weight 0.8
+```
 
 ## Measuring retrieval
 

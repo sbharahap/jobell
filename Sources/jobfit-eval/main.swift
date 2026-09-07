@@ -104,11 +104,13 @@ if args.count >= 3, args[1] == "--retrieve" {
     // Batch mode for the harness: reads queries as JSON lines on stdin, writes ranked
     // chunk ids per query. One process start, one model load, however many queries.
     let limit = Int(args[2]) ?? 5
+    // Optional third argument lets the harness sweep the weight without a rebuild.
+    let weight = args.count >= 4 ? (Double(args[3]) ?? 0.7) : 0.7
     let embedder = try ContextualEmbedder()
     try await embedder.prepare()
     let store = try await KnowledgeStore(url: URL(fileURLWithPath: "datasets/knowledge.store"))
     let candidates = try await store.candidates()
-    let search = HybridSearch()
+    let search = HybridSearch(semanticWeight: weight)
 
     struct Ranked: Codable { let query: String; let hits: [EvidenceHit] }
     let encoder = JSONEncoder()
