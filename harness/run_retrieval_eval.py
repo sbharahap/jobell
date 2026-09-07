@@ -80,6 +80,11 @@ def main():
             found = relevant & set(returned[:k])
             # Recall, not precision: the question is whether the proof was reachable at all.
             entry[f"recall@{k}"] = round(len(found) / len(relevant), 3)
+            # A query with 7 relevant chunks can never score above 5/7 at k=5, so raw recall
+            # punishes broad requirements for being broad. The attainable figure divides by
+            # what k could hold, and is the one to read when they disagree.
+            entry[f"attainable@{k}"] = round(len(found) / min(k, len(relevant)), 3)
+            entry[f"ceiling@{k}"] = round(min(k, len(relevant)) / len(relevant), 3)
         # Where the first correct chunk landed. A 1 means the top result was already right.
         entry["firstRelevantRank"] = next(
             (i + 1 for i, cid in enumerate(returned) if cid in relevant), None
@@ -89,7 +94,11 @@ def main():
     summary = {}
     for k in cutoffs:
         values = [q[f"recall@{k}"] for q in per_query]
+        attainable = [q[f"attainable@{k}"] for q in per_query]
+        ceilings = [q[f"ceiling@{k}"] for q in per_query]
         summary[f"recall@{k}"] = round(statistics.mean(values), 3)
+        summary[f"attainable@{k}"] = round(statistics.mean(attainable), 3)
+        summary[f"ceiling@{k}"] = round(statistics.mean(ceilings), 3)
         summary[f"queriesWithNothingFound@{k}"] = sum(1 for v in values if v == 0)
 
     ranks = [q["firstRelevantRank"] for q in per_query if q["firstRelevantRank"]]
@@ -124,11 +133,16 @@ def main():
         "|---|---|",
     ]
     lines += [f"| {key} | {value} |" for key, value in summary.items()]
+    lines += ["", "`recall@k` divides by every relevant chunk, so a query with more than k of them "
+              "cannot reach 1.0. `attainable@k` divides by what k could hold instead. Read them "
+              "together: a gap between the two is breadth, not failure.", ""]
     lines += ["", "## Per query", "", "| query | relevant | " +
-              " | ".join(f"r@{k}" for k in cutoffs) + " | first hit | all found by |",
-              "|---|---|" + "---|" * (len(cutoffs) + 2)]
+              " | ".join(f"r@{k}" for k in cutoffs) + " | " +
+              " | ".join(f"att@{k}" for k in cutoffs) + " | first hit | all found by |",
+              "|---|---|" + "---|" * (2 * len(cutoffs) + 2)]
     for q in per_query:
         cells = " | ".join(str(q[f"recall@{k}"]) for k in cutoffs)
+        cells += " | " + " | ".join(str(q[f"attainable@{k}"]) for k in cutoffs)
         worst = q["worstRelevantRank"] or "never"
         lines.append(
             f"| {q['query']} | {q['relevant']} | {cells} | "
