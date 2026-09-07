@@ -89,16 +89,33 @@ if args.count >= 3, args[1] == "--judge" {
         let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmed.isEmpty { skills.append(trimmed) }
     }
-    let outcome = try await matcher.judge(skills: skills, against: candidates)
-
+    // Written as each one finishes. A run of 77 requirements that dies on the last of them
+    // must not throw away the 76 that worked.
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.sortedKeys]
-    for result in outcome.results {
-        FileHandle.standardOutput.write(try encoder.encode(result))
-        FileHandle.standardOutput.write("\n".data(using: .utf8)!)
+    var judged = 0, failed = 0, downgraded = 0
+    let start = ContinuousClock.now
+
+    for skill in skills {
+        do {
+            let result = try await matcher.judge(skill: skill, against: candidates)
+            FileHandle.standardOutput.write(try encoder.encode(result))
+            FileHandle.standardOutput.write("\n".data(using: .utf8)!)
+            judged += 1
+            if result.downgradeReason != nil { downgraded += 1 }
+        } catch {
+            // Reported, never silently skipped (brief 10). The harness counts these apart from
+            // judgements so a crash cannot be mistaken for a verdict.
+            failed += 1
+            FileHandle.standardError.write(
+                "FAILED \(skill): \(error.localizedDescription)\n".data(using: .utf8)!
+            )
+        }
     }
+    let elapsed = start.duration(to: .now)
+    let ms = Int(elapsed.components.seconds * 1000 + elapsed.components.attoseconds / 1_000_000_000_000_000)
     FileHandle.standardError.write(
-        "judged \(outcome.results.count) skills, \(outcome.downgrades) downgraded, \(outcome.elapsedMS)ms\n"
+        "judged \(judged) skills, \(failed) failed, \(downgraded) downgraded, \(ms)ms\n"
             .data(using: .utf8)!
     )
     exit(0)

@@ -39,9 +39,12 @@ def judge(skills):
         if line.strip().startswith("{"):
             row = json.loads(line)
             results[row["skill"]] = row
+    # A requirement the run could not judge at all is counted apart from the verdicts, so a
+    # crash is never quietly scored as an answer (brief 10).
+    failures = [line[len("FAILED "):] for line in proc.stderr.split("\n") if line.startswith("FAILED ")]
     if not results:
         raise SystemExit(f"judging failed:\n{proc.stderr[:1000]}")
-    return results
+    return results, failures
 
 
 def main():
@@ -52,7 +55,7 @@ def main():
             "Label them first: python3 labeler/server.py, then open http://127.0.0.1:8765/skills"
         )
 
-    results = judge([row["skill"] for row in labels])
+    results, failures = judge([row["skill"] for row in labels])
 
     rows = []
     for label in labels:
@@ -66,6 +69,7 @@ def main():
             "correct": label["classification"] == result["classification"],
             "evidenceIds": result["evidenceIds"],
             "downgraded": result.get("downgradeReason") is not None,
+            "droppedEvidence": result.get("droppedEvidence", 0),
             "rationale": result.get("rationale", ""),
         })
 
@@ -88,11 +92,16 @@ def main():
         "hallucinationRate": round(len(hallucinations) / len(negatives), 3) if negatives else None,
         "validatorDowngrades": sum(1 for r in rows if r["downgraded"]),
         "downgradeRate": round(sum(1 for r in rows if r["downgraded"]) / len(rows), 3) if rows else None,
+        "couldNotJudge": len(failures),
+        # Requirements whose evidence had to be trimmed to fit the context window. A claim can
+        # weaken because its proof did not fit, which is not the same as an absence.
+        "hadEvidenceDropped": sum(1 for r in rows if r["droppedEvidence"]),
     }
 
     report = {
         "generatedAt": datetime.now(timezone.utc).isoformat(),
         "summary": summary,
+        "couldNotJudge": failures,
         "hallucinations": hallucinations,
         "missed": missed,
         "perSkill": rows,
@@ -127,6 +136,11 @@ def main():
                   "they have earned, and is the safe direction to fail in.", ""]
         lines += [f"- **{m['skill']}**{' (validator downgraded)' if m['downgraded'] else ''}: {m['rationale'][:160]}"
                   for m in missed]
+
+    if failures:
+        lines += ["", "### Could not be judged", "",
+                  "Not verdicts. These are requirements the run could not complete at all.", ""]
+        lines += [f"- {f}" for f in failures]
 
     lines += ["", "## Per requirement", "", "| requirement | expected | got | ok |", "|---|---|---|---|"]
     for r in sorted(rows, key=lambda r: (r["correct"], r["skill"])):

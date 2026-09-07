@@ -35,6 +35,28 @@ public struct SkillMatcher: Sendable {
         public let elapsedMS: Int
     }
 
+    /// Judges one requirement. Exposed so a caller can decide what a single failure means
+    /// rather than losing a whole run to it.
+    public func judge(
+        skill: String,
+        against candidates: [HybridSearch.Candidate]
+    ) async throws -> SkillResult {
+        let chunkTexts = Dictionary(
+            candidates.map { ($0.chunkID, $0.text) }, uniquingKeysWith: { first, _ in first }
+        )
+        let hits = search.search(
+            query: skill,
+            queryEmbedding: try embedder.embed(skill),
+            in: candidates,
+            limit: Self.evidencePerSkill
+        )
+        let claimed = try await judgeOne(skill: skill, hits: hits)
+        var validated = EvidenceValidator(chunkTexts: chunkTexts, vocabulary: vocabulary)
+            .validate(claimed)
+        validated.droppedEvidence = claimed.droppedEvidence
+        return validated
+    }
+
     public func judge(
         skills: [String],
         against candidates: [HybridSearch.Candidate]
@@ -77,25 +99,45 @@ public struct SkillMatcher: Sendable {
             )
         }
 
-        let session = LanguageModelSession(instructions: Prompts.skillJudgement)
-        let prompt = Prompts.skillJudgementPayload(
-            skill: skill, evidence: hits.map { (id: $0.chunkID, text: $0.text) }
-        )
-        try await JobExtractor.assertFits(
-            "skill judgement", Prompts.skillJudgement, prompt, SkillJudgementDraft.generationSchema
-        )
-
-        let draft = try await session.respond(
-            to: prompt,
-            generating: SkillJudgementDraft.self,
-            options: GenerationOptions(temperature: 0.0)
-        ).content
-
-        return SkillResult(
-            skill: skill,
-            classification: SkillClassification(rawValue: draft.classification.rawValue) ?? .notEvidenced,
-            evidenceIds: draft.evidenceIds,
-            rationale: draft.rationale
-        )
+        // Trim from the bottom of the ranking until the prompt fits, driven by the model's own
+        // refusal rather than by an estimate.
+        //
+        // ContextBudget's estimate is not accurate enough to gate this. It sums instructions,
+        // prompt and schema separately while a real session holds more than their total, so it
+        // passed a prompt that then failed at 4089 tokens of a 4096 window. The refusal is
+        // exact, so it is what drives the loop.
+        //
+        // The need arises where the documents do not contain the requirement at all: with no
+        // keyword to anchor on, ranking falls back to weak similarity and can return the longest
+        // chunks in the corpus. "Rails", five characters, is what blew the window.
+        //
+        // Dropping the lowest-ranked passages is the safe way to lose, since they are the least
+        // likely to be the proof. The count travels on the result so a claim weakened by a
+        // dropped passage is not read as an absence.
+        var kept = hits
+        while true {
+            let prompt = Prompts.skillJudgementPayload(
+                skill: skill, evidence: kept.map { (id: $0.chunkID, text: $0.text) }
+            )
+            do {
+                let session = LanguageModelSession(instructions: Prompts.skillJudgement)
+                let draft = try await session.respond(
+                    to: prompt,
+                    generating: SkillJudgementDraft.self,
+                    options: GenerationOptions(temperature: 0.0)
+                ).content
+                return SkillResult(
+                    skill: skill,
+                    classification: SkillClassification(rawValue: draft.classification.rawValue)
+                        ?? .notEvidenced,
+                    evidenceIds: draft.evidenceIds,
+                    rationale: draft.rationale,
+                    droppedEvidence: hits.count - kept.count
+                )
+            } catch let error as LanguageModelSession.GenerationError {
+                guard case .exceededContextWindowSize = error, kept.count > 1 else { throw error }
+                kept.removeLast()
+            }
+        }
     }
 }

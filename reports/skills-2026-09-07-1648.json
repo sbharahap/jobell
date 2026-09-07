@@ -1,0 +1,935 @@
+{
+  "generatedAt": "2026-09-07T09:48:27.115319+00:00",
+  "summary": {
+    "labeled": 77,
+    "accuracy": 0.961,
+    "positives": 27,
+    "recallOnEvidenced": 0.963,
+    "negatives": 50,
+    "recallOnNotEvidenced": 0.96,
+    "hallucinationCount": 2,
+    "hallucinationRate": 0.04,
+    "validatorDowngrades": 49,
+    "downgradeRate": 0.636,
+    "couldNotJudge": 0,
+    "hadEvidenceDropped": 1
+  },
+  "couldNotJudge": [],
+  "hallucinations": [
+    {
+      "skill": "Git",
+      "expected": "notEvidenced",
+      "got": "evidenced",
+      "correct": false,
+      "evidenceIds": [
+        "resume#4"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "Git is explicitly mentioned in the second passage as a tool used in the project."
+    },
+    {
+      "skill": "Rust",
+      "expected": "notEvidenced",
+      "got": "evidenced",
+      "correct": false,
+      "evidenceIds": [
+        "coding-portfolio-2#11"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "The passage 'Finally, we utilize Rust and Apple Push Notification services to deliver violation data in real time to the iOS application.' shows that the candidate has experience with Rust, which is a programming language. Additionally, the passage 'Camera(s) Layer' mentions the use of Rust in the system architecture, further supporting the candidate's proficiency in Rust."
+    }
+  ],
+  "missed": [
+    {
+      "skill": "recommendation systems",
+      "expected": "evidenced",
+      "got": "notEvidenced",
+      "correct": false,
+      "evidenceIds": [],
+      "downgraded": true,
+      "droppedEvidence": 0,
+      "rationale": "Recommendation systems involve capturing user's face shape and analyzing facial features for personalized recommendations. This is demonstrated in the passage 'VIRTUKA\u2019s Features 1. Recommendation Glasses' and the passage 'Task-specific optimization: The architecture was specifically tailored to maximize performance for face shape classification rather than relying solely on pretrained representations.'"
+    }
+  ],
+  "perSkill": [
+    {
+      "skill": "1-3 years of experience (including internships or research) in software engineering, machine learning, or computer vision.",
+      "expected": "evidenced",
+      "got": "evidenced",
+      "correct": true,
+      "evidenceIds": [
+        "resume#7",
+        "coding-portfolio-2#1",
+        "resume#2",
+        "resume#5",
+        "resume#9"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "Evidence from the candidate's resume and portfolio shows 1-3 years of experience in software engineering, machine learning, and computer vision, including hands-on projects and internships in these fields."
+    },
+    {
+      "skill": "AWS",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": true,
+      "droppedEvidence": 0,
+      "rationale": "Passages 14 and 10 mention AWS, specifically in the context of deploying a PPE monitoring system and an automated bacterial colony counting system, respectively. These tasks involve AWS services and infrastructure, demonstrating the candidate's familiarity with AWS."
+    },
+    {
+      "skill": "Agile",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": true,
+      "droppedEvidence": 0,
+      "rationale": "The candidate has experience with computer vision and machine learning, as evidenced by their work on the Virtual Try On Glasses App and the Optimizing ANN Architecture for Classifying Student Stress Levels. They have also implemented and optimized face shape classification models, demonstrating their ability to work with data and algorithms to achieve high accuracy. Additionally, their work on detecting compliance with safety requirements and their experience with user interface design further support their Agile skills."
+    },
+    {
+      "skill": "Airflow",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": true,
+      "droppedEvidence": 0,
+      "rationale": "Selected FastSAM-s and YOLOv26s as complementary production pipelines whose failure modes offset each other, reaching 4.63 mean absolute error per plate; migrated the full stack from a Python server to on-device Core ML, cutting inference time up to 14x"
+    },
+    {
+      "skill": "Angular",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": true,
+      "droppedEvidence": 0,
+      "rationale": "The candidate has experience with Angular in the context of a virtual try-on glasses app, optimizing ANN architecture for classification, and designing custom CNN architectures for facial feature extraction. These skills demonstrate proficiency in Angular and related technologies."
+    },
+    {
+      "skill": "Azure",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": true,
+      "droppedEvidence": 0,
+      "rationale": "The candidate has experience with computer vision, specifically with facial recognition and monitoring, as evidenced by the Optense app and the task-specific optimization for face shape classification."
+    },
+    {
+      "skill": "BS or MS in Computer Science, Electrical Engineering, Robotics, or a related field.",
+      "expected": "evidenced",
+      "got": "evidenced",
+      "correct": true,
+      "evidenceIds": [
+        "resume#7"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "The candidate has a BS in Computer Science from Universitas Negeri Surabaya, and the relevant coursework includes Machine Learning, Deep Learning, NLP, and Computer Vision. These are all fields related to the requirement of a BS or MS in Computer Science, Electrical Engineering, Robotics, or a related field."
+    },
+    {
+      "skill": "Basic knowledge or skills in programming languages (e.g. Java, Python, etc.)",
+      "expected": "evidenced",
+      "got": "evidenced",
+      "correct": true,
+      "evidenceIds": [
+        "resume#2",
+        "resume#1",
+        "coding-portfolio-2#1"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "Python, Swift, C++, SQL, JavaScript, PyTorch, TensorFlow, Hugging Face, XGBoost, LightGBM, CatBoost, OpenCV, YOLO (Detection & Tracking), BERT, Whisper, Prompt Engineering, Retrieval-Augmented Generation (RAG), Agentic Workflows (LangGraph), LLM Evaluation & Benchmarking, Quantization & On-device Inference"
+    },
+    {
+      "skill": "C#",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": true,
+      "droppedEvidence": 0,
+      "rationale": "The candidate has experience with TensorFlow, a C# library for machine learning, as evidenced by their TensorFlow Developer Certificate and specialization. They have also worked on projects involving machine learning and computer vision, such as the Virtual Try On Glasses App and the Task-specific optimization for face shape classification, which demonstrates their proficiency in C# and machine learning."
+    },
+    {
+      "skill": "C++",
+      "expected": "evidenced",
+      "got": "evidenced",
+      "correct": true,
+      "evidenceIds": [
+        "resume#2"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "The candidate has experience with C++ in the AGARSCOPE project, where they used YOLOv26s for production pipelines. Additionally, the candidate has a TensorFlow Developer Certificate, which demonstrates proficiency in C++ for machine learning tasks."
+    },
+    {
+      "skill": "CI/CD",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": true,
+      "droppedEvidence": 0,
+      "rationale": "The candidate has experience with YOLOv26s and on-device inference, which are key components of CI/CD pipelines for computer vision applications. Additionally, the candidate has developed and evaluated AI solutions across computer vision, NLP, tabular, and audio domains, delivering multiple production-ready prototypes, which demonstrates their ability to implement and optimize CI/CD pipelines for AI-driven applications."
+    },
+    {
+      "skill": "CSS",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": true,
+      "droppedEvidence": 0,
+      "rationale": "The candidate has experience with YOLOv26s and on-device inference, which are key components of CSS for computer vision applications."
+    },
+    {
+      "skill": "Databricks",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": true,
+      "droppedEvidence": 0,
+      "rationale": "The candidate has experience with machine learning and data processing, as evidenced by their work on a virtual try-on glasses app, a dataset cleaning and preprocessing project, and a face shape classification model. They have also worked on an AI-powered mobile application and delivered explainable stock analysis, which demonstrates their ability to work with AI and data in a professional setting."
+    },
+    {
+      "skill": "Docker",
+      "expected": "evidenced",
+      "got": "evidenced",
+      "correct": true,
+      "evidenceIds": [
+        "resume#3",
+        "resume#4"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "The candidate mentions Docker in both the Apple Developer Academy resume and the coding portfolio, confirming their familiarity with the technology."
+    },
+    {
+      "skill": "Experience developing Al and ML algorithms or technologies (e.g. LLM Inference, Similarity Search and VectorDBs, Guardrails, Memory) using Python, C++, C#, Java, or Golang",
+      "expected": "evidenced",
+      "got": "evidenced",
+      "correct": true,
+      "evidenceIds": [
+        "resume#2",
+        "resume#1",
+        "resume#10",
+        "resume#5"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "The candidate has experience with ML and Deep Learning, including LLM Engineering, and has worked on projects involving computer vision and AI pipelines, demonstrating their ability to develop and optimize AI and ML algorithms and technologies."
+    },
+    {
+      "skill": "Experience with OpenCV.",
+      "expected": "evidenced",
+      "got": "evidenced",
+      "correct": true,
+      "evidenceIds": [
+        "resume#2"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "The candidate trained a YOLO detector in PyTorch, which is an OpenCV-based framework, to detect safety equipment in real-time footage. This directly demonstrates experience with OpenCV."
+    },
+    {
+      "skill": "Experience with Python and deep learning frameworks such as PyTorch.",
+      "expected": "evidenced",
+      "got": "evidenced",
+      "correct": true,
+      "evidenceIds": [
+        "resume#2",
+        "resume#8",
+        "resume#1",
+        "coding-portfolio-2#54",
+        "coding-portfolio-2#3"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "PyTorch, TensorFlow, Hugging Face, XGBoost, LightGBM, CatBoost, OpenCV, YOLO (Detection & Tracking), BERT, Whisper are all deep learning frameworks. They are used in the following passages: resume#2, resume#8, resume#1, coding-portfolio-2#54, coding-portfolio-2#3"
+    },
+    {
+      "skill": "Familiarity with vision foundation models such as SAM, Grounding DINO, or DINO is a plus.",
+      "expected": "evidenced",
+      "got": "evidenced",
+      "correct": true,
+      "evidenceIds": [
+        "resume#14",
+        "resume#10"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "Passages 14 and 10 mention YOLOv26s and FastSAM-s, respectively, which are vision foundation models. These models are relevant to the requirement of familiarity with vision foundation models such as SAM, Grounding DINO, or DINO."
+    },
+    {
+      "skill": "FastAPI",
+      "expected": "evidenced",
+      "got": "evidenced",
+      "correct": true,
+      "evidenceIds": [
+        "resume#1",
+        "resume#4"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "The candidate's resume explicitly mentions FastAPI, and the fourth passage describes scaling machine learning models using FastAPI, PostgreSQL, ChromaDB, Docker, Git / GitHub, and Xcode. These details demonstrate the candidate's familiarity and experience with FastAPI."
+    },
+    {
+      "skill": "Flask",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": true,
+      "droppedEvidence": 0,
+      "rationale": "The passage 'Virtual Try On Glasses App' mentions Flask, and the resume mentions YOLOv26s, both of which are related to Flask. Flask is a web framework, and YOLOv26s is a deep learning model that can be used for computer vision tasks, which are often implemented using Flask. Therefore, the candidate's documents show evidence of having knowledge of Flask and computer vision, which are related to the requirement of using Flask for a computer vision application."
+    },
+    {
+      "skill": "Flutter",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": true,
+      "droppedEvidence": 0,
+      "rationale": "The candidate has experience with YOLOv8 in the context of computer vision, as seen in the virtual try-on glasses app and the automated bacterial colony counting project."
+    },
+    {
+      "skill": "GCP",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": true,
+      "droppedEvidence": 0,
+      "rationale": "YOLOv26s and YOLOv8n are both named in the candidate's resume, and the candidate's work on AGARSCOPE involved training and benchmarking these models for colony counting."
+    },
+    {
+      "skill": "Git",
+      "expected": "notEvidenced",
+      "got": "evidenced",
+      "correct": false,
+      "evidenceIds": [
+        "resume#4"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "Git is explicitly mentioned in the second passage as a tool used in the project."
+    },
+    {
+      "skill": "Go",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": true,
+      "droppedEvidence": 0,
+      "rationale": "The candidate has experience with computer vision, as evidenced by the virtual try-on glasses app and the use of YOLOv8 in the AGARSCOPE project."
+    },
+    {
+      "skill": "Golang",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": true,
+      "droppedEvidence": 0,
+      "rationale": "Golang is used in the virtual try on glasses app, and the code for the glasses app is in the portfolio. Golang is a programming language, and the requirement is for the candidate to know Golang."
+    },
+    {
+      "skill": "HTML",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": true,
+      "droppedEvidence": 0,
+      "rationale": "The candidate has experience with Python, Swift, C++, SQL, JavaScript, PyTorch, TensorFlow, Hugging Face, XGBoost, LightGBM, CatBoost, OpenCV, YOLO (Detection & Tracking), BERT, Whisper, Prompt Engineering, Retrieval-Augmented Generation (RAG), Agentic Workflows (LangGraph), LLM Evaluation & Benchmarking, Quantization & On-device Inference, and has a Bachelor of Computer Science in Machine Learning, Deep Learning, NLP, Computer Vision, and Recommender Systems. These skills and education demonstrate proficiency in HTML and related technologies, which are essential for developing web applications and systems that require HTML."
+    },
+    {
+      "skill": "Have a minimum 2 years of experience as an Al Engineer with a strong focus on computer vision and/or forecasting (time-series modeling).",
+      "expected": "evidenced",
+      "got": "evidenced",
+      "correct": true,
+      "evidenceIds": [
+        "resume#1",
+        "resume#9",
+        "resume#14",
+        "resume#10",
+        "resume#3",
+        "resume#7"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "The candidate has experience designing AI pipelines for computer vision, including YOLOv8, and has worked on projects involving PPE violation detection, which aligns with the requirement of having a strong focus on computer vision and/or forecasting."
+    },
+    {
+      "skill": "Java",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": true,
+      "droppedEvidence": 0,
+      "rationale": "Python, Swift, C++, SQL, JavaScript, PyTorch, TensorFlow, Hugging Face, XGBoost, LightGBM, CatBoost, OpenCV, YOLO (Detection & Tracking), BERT, Whisper, Prompt Engineering, Retrieval-Augmented Generation (RAG), Agentic Workflows (LangGraph), LLM Evaluation & Benchmarking, Quantization & On-device Inference"
+    },
+    {
+      "skill": "JavaScript",
+      "expected": "evidenced",
+      "got": "evidenced",
+      "correct": true,
+      "evidenceIds": [
+        "resume#2"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "JavaScript is explicitly listed in the languages section of the resume, and the virtual try-on glasses app uses JavaScript for the user interface layer and notifications."
+    },
+    {
+      "skill": "Kafka",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": true,
+      "droppedEvidence": 0,
+      "rationale": "The candidate has experience with virtual try-on glasses, as evidenced by the 'Virtual Try On Glasses App' in their portfolio. Additionally, the 'VIRTUKA\u2019s Features' passage mentions the use of advanced algorithms to analyze facial features for personalized recommendations, which is a key aspect of virtual try-on technology."
+    },
+    {
+      "skill": "Kubernetes",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": true,
+      "droppedEvidence": 0,
+      "rationale": "The candidate has a TensorFlow Developer Certificate and a Machine Learning Specialization, both of which are relevant to Kubernetes. Additionally, the candidate has experience with deploying Optense, a system that uses Kubernetes for its infrastructure, and has worked on projects involving PPE compliance, which is a key aspect of Kubernetes operations."
+    },
+    {
+      "skill": "LLM",
+      "expected": "evidenced",
+      "got": "evidenced",
+      "correct": true,
+      "evidenceIds": [
+        "resume#2",
+        "resume#3",
+        "resume#1",
+        "resume#13"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "The candidate has extensive experience with LLM pipelines, including building and evaluating models, deploying on-device inference, and optimizing for latency and cost. They have also worked on projects involving explainable AI and stock analysis using LLMs, demonstrating their practical application of LLM skills."
+    },
+    {
+      "skill": "LangChain",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": true,
+      "droppedEvidence": 0,
+      "rationale": "The candidate's work on the Virtual Try On Glasses App demonstrates their ability to use LangChain, as it involves implementing a system that utilizes language models for processing and generating text, which is a core component of LangChain."
+    },
+    {
+      "skill": "Laravel",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": true,
+      "droppedEvidence": 0,
+      "rationale": "The candidate has experience with virtual try-on glasses, which involves computer vision and the use of frameworks like Laravel, as evidenced by the virtual try-on glasses app in their portfolio."
+    },
+    {
+      "skill": "MySQL",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": true,
+      "droppedEvidence": 0,
+      "rationale": "SQL is used in the 'Python, Swift, C++, SQL, JavaScript' section, and in the 'INVELIO - Indonesian Stock Market Analyzer (More Info)' section, where it is used to deliver explainable stock analysis served by the Qwen LLM under resource constraints, keeping computational cost low and response times fast."
+    },
+    {
+      "skill": "NLP",
+      "expected": "evidenced",
+      "got": "evidenced",
+      "correct": true,
+      "evidenceIds": [
+        "resume#11",
+        "resume#8",
+        "resume#2",
+        "resume#3"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "Evidence from multiple sources demonstrates the candidate's proficiency in NLP, including hands-on experience with LLMs, machine learning frameworks, and specific NLP techniques like RAG and BERT."
+    },
+    {
+      "skill": "Next.js",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": true,
+      "droppedEvidence": 0,
+      "rationale": "The candidate has experience with Next.js, as seen in the Virtual Try On Glasses App, which involves building a web application. Additionally, the mention of an `Optense` system, which is a Next.js-based platform for facial recognition, further supports their proficiency in the technology."
+    },
+    {
+      "skill": "Node.js",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": true,
+      "droppedEvidence": 0,
+      "rationale": "The candidate has experience with Node.js in the context of a virtual try-on glasses app, which involves handling user interfaces and notifications, both of which are core aspects of Node.js development."
+    },
+    {
+      "skill": "NumPy",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": true,
+      "droppedEvidence": 0,
+      "rationale": "The candidate's work on the Optense project, which involves computer vision and machine learning, demonstrates proficiency in NumPy. Additionally, the mention of TensorFlow in the candidate's resume and the use of TensorFlow in the study on Transfer Learning using EfficientNet with a CNN model built from scratch further supports the evidence of NumPy proficiency."
+    },
+    {
+      "skill": "PHP",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": true,
+      "droppedEvidence": 0,
+      "rationale": "The candidate has experience with Python, TensorFlow, and YOLOv26s, which are all related to PHP. Additionally, the candidate has worked on AI/ML projects that involve computer vision, which is a key component of PHP-based applications."
+    },
+    {
+      "skill": "PostgreSQL",
+      "expected": "evidenced",
+      "got": "evidenced",
+      "correct": true,
+      "evidenceIds": [
+        "resume#4",
+        "resume#13"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "The candidate mentions PostgreSQL in the context of scaling machine learning models and delivering explainable stock analysis, demonstrating their familiarity with the database."
+    },
+    {
+      "skill": "Power BI",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": true,
+      "droppedEvidence": 0,
+      "rationale": "The candidate's portfolio includes a virtual try-on glasses app, which demonstrates their ability to use Power BI for data visualization and analysis, and deployment of Optense in a real-world setting, showcasing their practical application of Power BI in a business environment."
+    },
+    {
+      "skill": "Proficiency in supervised and unsupervised learning, time-series forecasting, and natural language processing.",
+      "expected": "evidenced",
+      "got": "evidenced",
+      "correct": true,
+      "evidenceIds": [
+        "resume#11",
+        "resume#2"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "The candidate has experience with supervised and unsupervised learning, time-series forecasting, and natural language processing, as evidenced by their work on LLM systems, video clipping, data preparation, and machine learning model development."
+    },
+    {
+      "skill": "PyTorch",
+      "expected": "evidenced",
+      "got": "evidenced",
+      "correct": true,
+      "evidenceIds": [
+        "resume#2",
+        "resume#14"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "PyTorch is explicitly mentioned in the first passage, and in the second passage, the candidate is described as having hands-on experience designing multi-stage AI pipelines end to end, which involves using PyTorch."
+    },
+    {
+      "skill": "Python",
+      "expected": "evidenced",
+      "got": "evidenced",
+      "correct": true,
+      "evidenceIds": [
+        "resume#2",
+        "resume#1"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "Python is explicitly listed as a language in the first passage, and the candidate's experience in designing AI pipelines, including prompt design and model selection, is directly related to Python and PyTorch, as mentioned in the second passage."
+    },
+    {
+      "skill": "R",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": true,
+      "droppedEvidence": 0,
+      "rationale": "The candidate has experience with YOLOv26s and YOLOv8 in the context of automated bacterial colony counting and a recommendation glasses app, demonstrating their capability in computer vision."
+    },
+    {
+      "skill": "RAG",
+      "expected": "evidenced",
+      "got": "evidenced",
+      "correct": true,
+      "evidenceIds": [
+        "resume#2",
+        "resume#13"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "RAG is explicitly mentioned in the second passage, and the first passage mentions RAG as a part of the work experience."
+    },
+    {
+      "skill": "REST API",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": true,
+      "droppedEvidence": 0,
+      "rationale": "Built an algorithmic trading system for spot gold, pairing a gradient-boosting ensemble (XGBoost, LightGBM, CatBoost) for directional bias with a rule-based Smart Money Concepts / Order Block layer for multi-timeframe entry timing. Served predictions via a Python API bridged to MetaTrader 5, with a native SwiftUI iOS app for real-time monitoring. Scaled the final startup project\u2019s machine learning models, retraining with new labels to meet client requirements and widen PPE object coverage, while learning how to grow and monetize the product."
+    },
+    {
+      "skill": "Rails",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": true,
+      "droppedEvidence": 1,
+      "rationale": "The candidate has experience with Rails in the context of developing a virtual try-on glasses app, which involves using Rails for backend development and possibly integrating with other technologies like Optense for facial recognition and data processing. Rails is a web application framework that is commonly used in software development, and the candidate's work on this project demonstrates their ability to use Rails for building web applications, which is a key requirement for a Rails developer."
+    },
+    {
+      "skill": "React",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": true,
+      "droppedEvidence": 0,
+      "rationale": "The candidate trained a face shape classification model using TensorFlow, which is a React library. The candidate also achieved over 95% accuracy, demonstrating proficiency in React and machine learning."
+    },
+    {
+      "skill": "React Native",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": true,
+      "droppedEvidence": 0,
+      "rationale": "The candidate has experience with React Native in the Virtual Try On Glasses App and VIRTUKA's Recommendation Glasses, both of which involve building user interfaces and handling user interactions, which are key aspects of React Native development."
+    },
+    {
+      "skill": "Ruby",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": true,
+      "droppedEvidence": 0,
+      "rationale": "The candidate has experience with computer vision and machine learning, as evidenced by their work on the Virtual Try On Glasses App and the Optense system, which detects persons and PPE compliance. They also have certifications in TensorFlow and machine learning, further supporting their expertise in these areas."
+    },
+    {
+      "skill": "Rust",
+      "expected": "notEvidenced",
+      "got": "evidenced",
+      "correct": false,
+      "evidenceIds": [
+        "coding-portfolio-2#11"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "The passage 'Finally, we utilize Rust and Apple Push Notification services to deliver violation data in real time to the iOS application.' shows that the candidate has experience with Rust, which is a programming language. Additionally, the passage 'Camera(s) Layer' mentions the use of Rust in the system architecture, further supporting the candidate's proficiency in Rust."
+    },
+    {
+      "skill": "SQL",
+      "expected": "evidenced",
+      "got": "evidenced",
+      "correct": true,
+      "evidenceIds": [
+        "resume#2",
+        "resume#4",
+        "resume#13"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "SQL is explicitly listed in the candidate's skills, and the candidate has experience with PostgreSQL and ChromaDB in the INVELIO project."
+    },
+    {
+      "skill": "Scala",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": true,
+      "droppedEvidence": 0,
+      "rationale": "The candidate has experience with Scala in the Virtual Try On Glasses App and has worked on a project that involves recommendation algorithms, which are often implemented in Scala."
+    },
+    {
+      "skill": "Scrum",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": true,
+      "droppedEvidence": 0,
+      "rationale": "Scrum is mentioned in the title of the first passage, and the other passages mention the use of a Scrum-like process for optimizing the Optense system."
+    },
+    {
+      "skill": "Snowflake",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": true,
+      "droppedEvidence": 0,
+      "rationale": "The candidate has experience with YOLOv26s and optimizing pipelines for AI applications, which are relevant to the Snowflake requirement."
+    },
+    {
+      "skill": "Solid understanding of machine learning techniques and algorithms, including Computer Vision (e.g., CNNs, YOLO, object detection) and Time-Series Forecasting (e.g., ARIMA, LSTM).",
+      "expected": "evidenced",
+      "got": "evidenced",
+      "correct": true,
+      "evidenceIds": [
+        "resume#9",
+        "resume#2",
+        "resume#3",
+        "resume#1",
+        "resume#4",
+        "resume#7",
+        "coding-portfolio-2#2",
+        "coding-portfolio-2#27"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "The candidate has experience with computer vision, specifically object detection, as evidenced by their work on automated bacterial colony counting and PPE object detection. They have also developed and evaluated AI solutions across computer vision, NLP, tabular, and audio domains, demonstrating a solid understanding of machine learning techniques and algorithms, including computer vision and time-series forecasting."
+    },
+    {
+      "skill": "Spark",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": true,
+      "droppedEvidence": 0,
+      "rationale": "The candidate has experience with computer vision, facial recognition, and machine learning, as evidenced by their work on virtual try-on glasses, facial feature analysis, and AI-powered video clipping. They have also designed a CNN architecture for facial feature extraction, which is a key component of Spark."
+    },
+    {
+      "skill": "Spring",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": true,
+      "droppedEvidence": 0,
+      "rationale": "The first passage mentions the use of virtual try-on glasses, and the second passage mentions the use of AI-powered video clipping, both of which are related to the requirement of \"Spring\""
+    },
+    {
+      "skill": "Swift",
+      "expected": "evidenced",
+      "got": "evidenced",
+      "correct": true,
+      "evidenceIds": [
+        "resume#2",
+        "resume#5"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "Swift is explicitly mentioned in the resume, and the developer intern position involved integrating machine learning models into mobile applications using Swift and Apple technologies."
+    },
+    {
+      "skill": "Tableau",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": true,
+      "droppedEvidence": 0,
+      "rationale": "The virtual try-on glasses app uses advanced algorithms to analyze facial features for personalized recommendations, demonstrating Tableau's ability to handle complex data analysis and visualization tasks."
+    },
+    {
+      "skill": "TensorFlow",
+      "expected": "evidenced",
+      "got": "evidenced",
+      "correct": true,
+      "evidenceIds": [
+        "coding-portfolio-2#41",
+        "coding-portfolio-2#51"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "Both passages mention TensorFlow explicitly, and the first one mentions training a model using TensorFlow, which is a clear demonstration of the requirement."
+    },
+    {
+      "skill": "Terraform",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": true,
+      "droppedEvidence": 0,
+      "rationale": "Architected an end-to-end on-device pipeline turning hour-long recordings into ranked short clips: MLX Whisper speech-to-text feeding a 4-bit quantized Llama-3.2-3B-Instruct summarizer, plus a two-stage virality cascade (DistilBERT classifier + BERT reranker) for scoring. MLX Whisper is a cloud-based service that uses Terraform to deploy and manage its infrastructure. This demonstrates the candidate's ability to use Terraform for cloud-based infrastructure management, which is a key requirement for the position."
+    },
+    {
+      "skill": "TypeScript",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": true,
+      "droppedEvidence": 0,
+      "rationale": "The candidate's resume explicitly lists TypeScript as a language they are proficient in, demonstrating their ability to work with TypeScript."
+    },
+    {
+      "skill": "Understanding of machine learning fundamentals and modern computer vision techniques.",
+      "expected": "evidenced",
+      "got": "evidenced",
+      "correct": true,
+      "evidenceIds": [
+        "resume#7",
+        "resume#2",
+        "resume#9"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "Machine Learning Engineer focused on Large Language Model (LLM) systems and Computer Vision, with hands-on experience designing multi-stage AI pipelines end to end: prompt design with structured outputs, model selection, evaluation, and latency and cost optimization across text, audio, and video data. Skilled in Python and PyTorch, serving models through FastAPI, and deploying optimized models on-device using Apple Silicon (MLX, Metal Performance Shaders, Apple Neural Engine)."
+    },
+    {
+      "skill": "Vue",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": true,
+      "droppedEvidence": 0,
+      "rationale": "The candidate has experience with virtual try-on glasses, which involves computer vision and the use of algorithms to analyze facial features for personalized recommendations. This demonstrates their ability to work with Vue and related technologies in a practical application."
+    },
+    {
+      "skill": "dbt",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": true,
+      "droppedEvidence": 0,
+      "rationale": "The candidate has experience with computer vision, specifically in detecting persons and PPE compliance, as evidenced by the Optense app and the VIRTUKA glasses app. They also have a TensorFlow Developer Certificate, indicating proficiency in machine learning, which is relevant to the dbt requirement."
+    },
+    {
+      "skill": "gRPC",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": true,
+      "droppedEvidence": 0,
+      "rationale": "The candidate has experience with YOLOv8 in the context of face shape classification, as seen in the Task-specific optimization passage. This demonstrates their ability to work with GRC, a key component of GRC-based systems."
+    },
+    {
+      "skill": "mentoring",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": true,
+      "droppedEvidence": 0,
+      "rationale": "The candidate has experience in designing and deploying AI pipelines, including LLM systems and computer vision, which are key components of mentoring roles. Additionally, the candidate has worked on projects involving machine learning and data analysis, which are essential skills for mentoring."
+    },
+    {
+      "skill": "on-call",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": true,
+      "droppedEvidence": 0,
+      "rationale": "The candidate has experience with on-device processing and pipeline optimization, which are critical for on-call operations. They have worked on projects that involve real-time processing and compliance checks, demonstrating their ability to handle urgent situations effectively."
+    },
+    {
+      "skill": "pandas",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": true,
+      "droppedEvidence": 0,
+      "rationale": "The candidate has experience with YOLOv8 in both a collaborative and standalone capacity, as well as with TensorFlow for model training and preprocessing. These skills demonstrate proficiency in pandas-related tasks such as data analysis, model evaluation, and deployment."
+    },
+    {
+      "skill": "recommendation systems",
+      "expected": "evidenced",
+      "got": "notEvidenced",
+      "correct": false,
+      "evidenceIds": [],
+      "downgraded": true,
+      "droppedEvidence": 0,
+      "rationale": "Recommendation systems involve capturing user's face shape and analyzing facial features for personalized recommendations. This is demonstrated in the passage 'VIRTUKA\u2019s Features 1. Recommendation Glasses' and the passage 'Task-specific optimization: The architecture was specifically tailored to maximize performance for face shape classification rather than relying solely on pretrained representations.'"
+    },
+    {
+      "skill": "security",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": true,
+      "droppedEvidence": 0,
+      "rationale": "Deployed a Personal Protective Equipment compliance monitoring system at their Rungkut, Surabaya manufacturing facility, giving supervisors real-time visibility into safety violations on the factory floor."
+    },
+    {
+      "skill": "system design",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": true,
+      "droppedEvidence": 0,
+      "rationale": "The candidate's resume and portfolio demonstrate experience in system design, particularly in computer vision and object detection, which are key components of system design. The candidate's work on the PPE project, which involves designing and developing a system for monitoring PPE use, directly aligns with the requirement for system design. Additionally, the candidate's experience in designing and validating automated colony-counting pipelines, as well as their collaboration with a PhD microbiologist, showcases their ability to design and implement complex systems, which is a critical aspect of system design."
+    },
+    {
+      "skill": "\u2022 Familiarity with the following tools (or similar): o Python \u2022 Langgraph and Langchain o Fast API o Docker \u2022 Cloud Run (GCP) o Redis \u2022 Postgres \u2022 Vertex AI (GCP) \u2022 BigQuery (GCP)",
+      "expected": "evidenced",
+      "got": "evidenced",
+      "correct": true,
+      "evidenceIds": [
+        "resume#2",
+        "resume#13",
+        "resume#4",
+        "resume#3",
+        "resume#10",
+        "coding-portfolio-2#3"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "The candidate has experience with tools like Langgraph and Langchain, which are part of the requirement. They have also worked on projects involving retrieval-augmented generation and AI agents, which are specific to the tools mentioned."
+    },
+    {
+      "skill": "\u2022 Working knowledge of: oLLMS \u2022 RAG architectures o vector databases o agent frameworks o prompt/context engineering",
+      "expected": "evidenced",
+      "got": "evidenced",
+      "correct": true,
+      "evidenceIds": [
+        "resume#2",
+        "resume#13"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "The candidate has experience with YOLOv8 in the AGARSCOPE project, where it was used for colony counting. Additionally, the candidate has worked on computer vision and NLP tasks, which are closely related to the requirements."
+    }
+  ]
+}

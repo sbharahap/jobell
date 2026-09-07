@@ -24,13 +24,20 @@ public struct SkillResult: Codable, Sendable, Equatable {
     /// because the documents simply do not show the skill.
     public var wasDowngraded: Bool { downgradeReason != nil }
 
+    /// Evidence passages dropped to fit the context window. Recorded because a claim can turn
+    /// into `notEvidenced` simply because its proof did not fit, and that must not read as
+    /// "your documents do not show this".
+    public var droppedEvidence: Int = 0
+
     public init(
         skill: String,
         classification: SkillClassification,
         evidenceIds: [String],
         rationale: String,
-        downgradeReason: String? = nil
+        downgradeReason: String? = nil,
+        droppedEvidence: Int = 0
     ) {
+        self.droppedEvidence = droppedEvidence
         self.skill = skill
         self.classification = classification
         self.evidenceIds = evidenceIds
