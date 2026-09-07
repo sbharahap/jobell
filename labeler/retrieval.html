@@ -20,8 +20,14 @@
   button.primary { background:var(--accent); color:#fff; border-color:var(--accent); font-weight:600; }
   .q { padding:6px 8px; border-radius:5px; cursor:pointer; font-size:13px; display:flex; gap:6px; align-items:baseline; }
   .q:hover { background:#f0efec; }
+  .q:hover .del { visibility:visible; }
   .q.current { background:#e3ece8; font-weight:600; }
   .q .n { font-size:11px; color:var(--muted); }
+  .q .text { flex:1; }
+  .del { visibility:hidden; border:0; background:none; color:var(--muted); cursor:pointer; padding:0 4px; font-size:15px; line-height:1; border-radius:4px; }
+  .del:hover { color:#a33; background:#f6e7e7; }
+  .q.confirming { background:#f9ecec; }
+  .q.confirming .del { visibility:visible; color:#a33; font-size:12px; font-weight:600; }
   .chunk { border:1px solid var(--line); border-radius:6px; background:var(--panel); padding:10px 12px; margin-bottom:8px; }
   .chunk.picked { border-color:var(--accent); background:#eef4f1; }
   .chunk label { display:flex; gap:9px; align-items:flex-start; cursor:pointer; }
@@ -63,7 +69,7 @@
 </main>
 
 <script>
-let chunks = [], labels = [], current = null;
+let chunks = [], labels = [], current = null, confirmingDelete = null;
 const $ = (id) => document.getElementById(id);
 
 async function boot() {
@@ -76,6 +82,7 @@ async function boot() {
   $("save").onclick = save;
   document.addEventListener("keydown", (e) => {
     if ((e.metaKey || e.ctrlKey) && e.key === "Enter") { e.preventDefault(); save(); }
+    if (e.key === "Escape" && confirmingDelete) { confirmingDelete = null; renderQueries(); }
   });
   renderQueries();
   renderChunks();
@@ -93,10 +100,38 @@ function renderQueries() {
   const host = $("queries");
   host.innerHTML = "";
   for (const label of labels) {
+    const confirming = label.query === confirmingDelete;
     const el = document.createElement("div");
-    el.className = "q" + (label.query === current ? " current" : "");
-    el.innerHTML = `<span>${label.query}</span><span class="n">${label.relevantChunkIds.length}</span>`;
-    el.onclick = () => { current = label.query; renderQueries(); renderChunks(); };
+    el.className = "q" + (label.query === current ? " current" : "") + (confirming ? " confirming" : "");
+
+    const text = document.createElement("span");
+    text.className = "text";
+    text.textContent = label.query;
+    el.appendChild(text);
+
+    const count = document.createElement("span");
+    count.className = "n";
+    count.textContent = label.relevantChunkIds.length;
+    el.appendChild(count);
+
+    const del = document.createElement("button");
+    del.className = "del";
+    // Deleting throws away ticks that took real reading to produce, so the first click asks
+    // and the second one does it.
+    del.textContent = confirming ? "delete?" : "\u00d7";
+    del.title = confirming ? "Click again to delete" : "Delete this query";
+    del.onclick = (e) => {
+      e.stopPropagation();
+      if (confirming) { removeQuery(label.query); } else { confirmingDelete = label.query; renderQueries(); }
+    };
+    el.appendChild(del);
+
+    el.onclick = () => {
+      confirmingDelete = null;
+      current = label.query;
+      renderQueries();
+      renderChunks();
+    };
     host.appendChild(el);
   }
 }
@@ -141,6 +176,21 @@ function renderChunks() {
     host.appendChild(el);
   }
   if (!visible.length) host.innerHTML = `<p class="muted">No chunk matches that filter.</p>`;
+}
+
+async function removeQuery(query) {
+  await fetch("/api/retrieval/delete", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ query }),
+  });
+  labels = labels.filter((l) => l.query !== query);
+  if (current === query) current = labels.length ? labels[0].query : null;
+  confirmingDelete = null;
+  $("status").textContent = "deleted";
+  setTimeout(() => ($("status").textContent = ""), 1500);
+  renderQueries();
+  renderChunks();
 }
 
 async function save() {
