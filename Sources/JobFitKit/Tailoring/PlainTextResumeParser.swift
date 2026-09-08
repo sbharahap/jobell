@@ -77,8 +77,20 @@ public struct PlainTextResumeParser: Sendable {
             }
 
             if let (before, heading) = Self.trailingHeading(line) {
-                warnings.append("\"\(heading)\" arrived stuck to the end of another line, which is what a multi-column layout looks like once a PDF is read back as text. The section was recovered, but the order of the lines around it may be wrong.")
-                if !before.isEmpty { blocks.append(.paragraph(before)) }
+                // The text in front of a welded heading is the collapsed row itself, and there
+                // is positive evidence it is damaged: that is where the heading came from. In
+                // the real resume it read "Languages ML & Deep Learning LLM Engineering
+                // Infrastructure", four labels run together with their values stranded on the
+                // lines below. Printing it puts a line on the resume that means nothing.
+                //
+                // Dropped rather than kept, and only because the damage is proven rather than
+                // suspected. The values it labelled are not touched: they still carry the
+                // content, and the user is told what was lost and how to avoid losing it.
+                if before.isEmpty {
+                    warnings.append("\"\(heading)\" arrived stuck to the end of another line, which is what a multi-column layout looks like once a PDF is read back as text.")
+                } else {
+                    warnings.append("The line \"\(before)\" and the heading \"\(heading)\" were welded together in this file, which happens when a multi-column table is flattened. That line was the table's labels with their values stranded below, so it has been left out; the values themselves are kept. Exporting from a LaTeX or plain text source keeps the labels attached.")
+                }
                 // The switch is deferred, not made here.
                 //
                 // A collapsed column pulls the heading forward, ahead of content that still

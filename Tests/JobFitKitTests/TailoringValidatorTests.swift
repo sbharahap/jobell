@@ -595,3 +595,71 @@ struct DocumentSelectionTests {
         #expect(KnowledgeIndexer.expand([root]).isEmpty)
     }
 }
+
+@Suite("Collapsed table recovery")
+struct CollapsedTableTests {
+    let extracted = """
+    NAME HERE
+    SUMMARY
+    An engineer.
+    TECHNICAL SKILLS
+    Languages ML & Deep Learning Infrastructure WORK EXPERIENCE
+    Python, Swift, C++
+    PyTorch, TensorFlow
+    Docker, PostgreSQL
+    AI/ML Engineer - Somewhere Apr 2026 - Dec 2026
+    \u{2022} Did a thing.
+    """
+
+    func parse() -> PlainTextResumeParser.Result { PlainTextResumeParser().parse(extracted) }
+
+    /// The values still belong to the section above the welded heading, and switching on sight
+    /// filed every one of them under work experience.
+    @Test("values stay in the section they belong to")
+    func valuesStayPut() {
+        let sections = parse().document.sections
+        guard let skills = sections.first(where: { $0.title == "TECHNICAL SKILLS" }) else {
+            Issue.record("no skills section"); return
+        }
+        let text = skills.blocks.compactMap { block -> String? in
+            if case .paragraph(let value) = block { return value }
+            return nil
+        }
+        #expect(text.contains("Python, Swift, C++"))
+        #expect(text.contains("Docker, PostgreSQL"))
+    }
+
+    /// The run-together labels are proven damage, not content: that line is where the welded
+    /// heading came from. Printing it puts a meaningless line on the resume.
+    @Test("the run-together label row is left out")
+    func brokenLabelRowDropped() {
+        let paragraphs = parse().document.sections.flatMap { section in
+            section.blocks.compactMap { block -> String? in
+                if case .paragraph(let value) = block { return value }
+                return nil
+            }
+        }
+        #expect(!paragraphs.contains { $0.contains("Languages ML & Deep Learning") })
+    }
+
+    /// Dropped, but never silently: the user is told what was removed and how to avoid it.
+    @Test("dropping it is reported, quoting what was removed")
+    func dropIsReported() {
+        let warnings = parse().warnings
+        #expect(warnings.contains { $0.contains("Languages ML & Deep Learning") })
+        #expect(warnings.contains { $0.contains("LaTeX") })
+    }
+
+    @Test("work experience still starts at its own first entry")
+    func workExperienceIntact() {
+        let sections = parse().document.sections
+        guard let work = sections.first(where: { $0.title == "WORK EXPERIENCE" }) else {
+            Issue.record("no work section"); return
+        }
+        let entries = work.blocks.compactMap { block -> ResumeDocument.Entry? in
+            if case .entry(let entry) = block { return entry }
+            return nil
+        }
+        #expect(entries.first?.dates == "Apr 2026 - Dec 2026")
+    }
+}
