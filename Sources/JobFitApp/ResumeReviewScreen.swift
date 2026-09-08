@@ -17,7 +17,7 @@ struct ResumeReviewScreen: View {
             Group {
                 switch model.stage {
                 case .empty:
-                    StartPanel(model: model)
+                    ScrollView { StartPanel(model: model) }
                 case .loading(let message):
                     VStack(spacing: 12) {
                         ProgressView()
@@ -84,16 +84,48 @@ private struct StartPanel: View {
     @Bindable var model: ReviewModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: 16) {
             Text("Tailor your resume to a posting")
                 .font(.title2.weight(.semibold))
             Text("Your resume file is never changed. Suggestions live here until you accept or edit them, and the finished document is only built when you export.")
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
+            // Step one, and the app cannot do anything without it: every suggestion must cite
+            // evidence from the user's own documents (brief 0.2).
+            GroupBox {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("1. Your documents")
+                        .font(.headline)
+                    Text("Resume, project write-ups, transcripts. Suggestions may only use facts these contain.")
+                        .font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    HStack {
+                        Button("Choose folder…") { chooseDocuments() }
+                        if model.indexedChunks > 0 {
+                            Label("\(model.indexedChunks) passages ready", systemImage: "checkmark.circle")
+                                .font(.caption).foregroundStyle(.green)
+                        }
+                    }
+                    if let message = model.indexMessage {
+                        Text(message).font(.caption).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(6)
+            }
+
+            Text("2. The resume to tailor")
+                .font(.headline)
             Button("Choose resume file…") { chooseTemplate() }
             Text("LaTeX, PDF, Markdown or plain text.")
                 .font(.caption).foregroundStyle(.secondary)
+
+            if let summary = model.sourceSummary {
+                Label(summary, systemImage: "doc.text.magnifyingglass")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
 
             if !model.sourceWarnings.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
@@ -110,10 +142,11 @@ private struct StartPanel: View {
 
             if model.document != nil {
                 Divider()
-                Text("What the posting asks for")
+                Text("3. What the posting asks for")
                     .font(.headline)
-                Text("One requirement per line.")
+                Text("Paste the requirements from the job advert, one per line. They decide what each rewrite leads with; nothing here is ever claimed on your behalf.")
                     .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 TextEditor(text: $model.requirements)
                     .font(.body.monospaced())
                     .frame(height: 120)
@@ -127,7 +160,18 @@ private struct StartPanel: View {
             Spacer()
         }
         .padding(28)
-        .frame(maxWidth: 560, alignment: .leading)
+        .frame(maxWidth: 620, alignment: .leading)
+        .task { model.refreshIndexCount() }
+    }
+
+    private func chooseDocuments() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.prompt = "Index"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        Task { await model.indexDocuments(from: url) }
     }
 
     private func chooseTemplate() {

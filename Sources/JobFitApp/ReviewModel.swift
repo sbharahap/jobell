@@ -27,6 +27,11 @@ final class ReviewModel {
     /// Problems in the source file that no parser can repair, shown rather than swallowed
     /// (brief 10).
     var sourceWarnings: [String] = []
+    /// What the parser actually recovered, so the user can judge the reading rather than take
+    /// a generic caveat on trust.
+    var sourceSummary: String?
+    var indexedChunks = 0
+    var indexMessage: String?
 
     /// The document as it would be exported: every accepted and manually edited line applied,
     /// every rejected one left alone. Shown live so the user always sees the whole resume as it
@@ -57,9 +62,7 @@ final class ReviewModel {
                 let result = PlainTextResumeParser().parse(text)
                 document = result.document
                 sourceWarnings = result.warnings
-                if url.pathExtension.lowercased() == "pdf" {
-                    sourceWarnings.append("Read from a PDF, so the layout had to be guessed back. A LaTeX or plain text source gives a cleaner result if you have one.")
-                }
+
             }
             guard let document, !document.tailorableLines.isEmpty else {
                 stage = .failed("No bullet lines were found in \(url.lastPathComponent), so there is nothing to tailor.")
@@ -67,10 +70,45 @@ final class ReviewModel {
             }
             templateURL = url
             session = TailoringSession(suggestions: [])
+            // A count of what was found beats a standing caveat: the user can see at a glance
+            // whether the reading matches the document in front of them.
+            let sections = document.sections.count
+            let bullets = document.tailorableLines.count
+            let source = url.pathExtension.lowercased() == "tex" ? "LaTeX source" : "extracted text"
+            sourceSummary = "Read \(sections) section\(sections == 1 ? "" : "s") and \(bullets) editable line\(bullets == 1 ? "" : "s") from the \(source)."
             stage = .ready
         } catch {
             stage = .failed("Could not read \(url.lastPathComponent): \(error.localizedDescription)")
         }
+    }
+
+    /// Indexes the user's own documents into this app's storage.
+    ///
+    /// The app has to do this itself. It is sandboxed, so "Application Support" means a folder
+    /// inside its own container, and an index built by the command line outside that container
+    /// is invisible to it however identical the code path looks. More to the point, someone who
+    /// installs the app has no command line tool at all.
+    func indexDocuments(from folder: URL) async {
+        stage = .loading("Reading your documents…")
+        do {
+            let embedder = try ContextualEmbedder()
+            try await embedder.prepare()
+            let store = try KnowledgeStore(url: KnowledgeStore.defaultURL())
+            let report = try await KnowledgeIndexer(store: store, embedder: embedder)
+                .ingest(folder: folder)
+            indexedChunks = try store.chunks().count
+            indexMessage = report.skipped.isEmpty
+                ? "Indexed \(report.documents) document\(report.documents == 1 ? "" : "s"), \(indexedChunks) passages."
+                : "Indexed \(report.documents), skipped \(report.skipped.count): "
+                    + report.skipped.map { "\($0.filename) (\($0.reason))" }.joined(separator: "; ")
+            stage = .ready
+        } catch {
+            stage = .failed(error.localizedDescription)
+        }
+    }
+
+    func refreshIndexCount() {
+        indexedChunks = (try? KnowledgeStore(url: KnowledgeStore.defaultURL()).chunks().count) ?? 0
     }
 
     func generateSuggestions() async {
@@ -87,7 +125,7 @@ final class ReviewModel {
             let store = try KnowledgeStore(url: KnowledgeStore.defaultURL())
             let candidates = try store.candidates()
             guard !candidates.isEmpty else {
-                stage = .failed("No documents have been indexed yet, so there is no evidence to draw on.")
+                stage = .failed("No documents have been added yet. Every suggestion has to cite evidence from your own resume, projects or transcripts, so add those first.")
                 return
             }
             let outcome = try await ResumeTailor(embedder: embedder).suggest(
