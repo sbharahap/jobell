@@ -178,6 +178,9 @@ public struct PlainTextResumeParser: Sendable {
     static func isContinuation(of previous: String, line: String) -> Bool {
         if bulletText(line) != nil || headingTitle(line) != nil { return false }
         if headingWithDates(line) != nil || trailingHeading(line) != nil { return false }
+        // Contact details stand on their own. An email begins lower case, so without this the
+        // name line swallowed it: "DEWI KUSUMA dewi@example.com".
+        if isContactDetail(line) || isContactDetail(previous) { return false }
         guard let last = previous.last, let first = line.first else { return false }
         // A sentence that closed is finished.
         if ".:!?".contains(last) { return false }
@@ -214,6 +217,23 @@ public struct PlainTextResumeParser: Sendable {
     /// case that actually matters: in the first real resume, "WORK EXPERIENCE" arrived stuck to
     /// the end of a skills table row, so every job underneath it was filed under skills. Split
     /// here, and warned about, because the boundary is real even though the line is damaged.
+    /// Section names that appear on their own, which a length rule cannot separate from an
+    /// acronym: "EMPLOYMENT" and "API" are both single upper-case words at the end of a line.
+    ///
+    /// A list rather than a heuristic because the alternative fails both ways. Requiring two
+    /// words missed "EMPLOYMENT" welded to a skills table, and every job in that resume was
+    /// filed under skills with no warning at all. Accepting any single word would turn
+    /// "...served through a Python API" into a section break.
+    static let commonSectionNames: Set<String> = [
+        "SUMMARY", "PROFILE", "OBJECTIVE", "ABOUT",
+        "EXPERIENCE", "EMPLOYMENT", "WORK", "CAREER", "HISTORY",
+        "EDUCATION", "QUALIFICATIONS", "TRAINING",
+        "SKILLS", "EXPERTISE", "COMPETENCIES", "TECHNOLOGIES", "STACK",
+        "PROJECTS", "PORTFOLIO", "PUBLICATIONS", "RESEARCH",
+        "CERTIFICATIONS", "CERTIFICATES", "LICENSES", "AWARDS", "ACHIEVEMENTS",
+        "LANGUAGES", "INTERESTS", "VOLUNTEERING", "REFERENCES", "CONTACT",
+    ]
+
     static func trailingHeading(_ line: String) -> (before: String, heading: String)? {
         let words = line.split(separator: " ").map(String.init)
         guard words.count > 2 else { return nil }
@@ -225,11 +245,24 @@ public struct PlainTextResumeParser: Sendable {
             else { break }
             taken.insert(word, at: 0)
         }
-        // Two or more words, so a trailing acronym is not mistaken for a heading.
-        guard taken.count >= 2, taken.count < words.count else { return nil }
+        guard !taken.isEmpty, taken.count < words.count else { return nil }
         let heading = taken.joined(separator: " ")
-        guard heading.filter(\.isLetter).count >= 6 else { return nil }
+
+        if taken.count == 1 {
+            // One word is only a heading if it is a name sections are actually given.
+            guard commonSectionNames.contains(heading) else { return nil }
+        } else {
+            guard heading.filter(\.isLetter).count >= 6 else { return nil }
+        }
         return (words.dropLast(taken.count).joined(separator: " "), heading)
+    }
+
+    static func isContactDetail(_ line: String) -> Bool {
+        if line.contains("@") { return true }
+        if line.hasPrefix("+"), line.dropFirst().prefix(3).allSatisfy(\.isNumber) { return true }
+        for host in ["linkedin.com", "github.com", "http://", "https://", "www."]
+        where line.lowercased().contains(host) { return true }
+        return false
     }
 
     static func bulletText(_ line: String) -> String? {

@@ -663,3 +663,79 @@ struct CollapsedTableTests {
         #expect(entries.first?.dates == "Apr 2026 - Dec 2026")
     }
 }
+
+@Suite("Other people's resumes")
+struct OtherResumeTests {
+    /// The parser has to work for anyone, not for the one resume it was built against. Every
+    /// case here is a different person's document shape.
+    let webDeveloper = """
+    BUDI SANTOSO
+    +628111234567 \u{00B7} Bandung, Indonesia
+    budi@example.com
+    CORE STACK
+    Frontend Backend Tooling Design EMPLOYMENT
+    React, Next.js, TypeScript
+    Node.js, Express, PostgreSQL
+    Senior Frontend Engineer - Tokopedia, Jakarta Jan 2023 - Present
+    \u{2022} Rebuilt the checkout flow in Next.js.
+    """
+
+    let nurse = """
+    SITI RAHAYU
+    siti@example.com
+    PROFILE
+    Registered nurse with eight years in intensive care.
+    EXPERIENCE
+    Senior ICU Nurse - RS Dr Soetomo, Surabaya Mar 2019 - Present
+    \u{2022} Coordinated post-operative care for a 24-bed unit.
+    """
+
+    let acronyms = """
+    DEWI KUSUMA
+    dewi@example.com
+    EXPERIENCE
+    Backend Engineer - Bukalapak Feb 2021 - Present
+    \u{2022} Served model predictions through a Python API
+    \u{2022} Built retrieval over a vector store using RAG
+    """
+
+    /// A one-word section name welded to a table row. Requiring two words missed this entirely,
+    /// and every job in that resume was filed under skills with no warning at all.
+    @Test("a single-word section name welded to a line is recovered")
+    func singleWordHeadingRecovered() {
+        let result = PlainTextResumeParser().parse(webDeveloper)
+        #expect(result.document.sections.map(\.title).contains("EMPLOYMENT"))
+        // The warning quotes this document's own words, not any fixed text.
+        #expect(result.warnings.contains { $0.contains("Frontend Backend Tooling Design") })
+        #expect(result.warnings.contains { $0.contains("EMPLOYMENT") })
+    }
+
+    /// The other half of the same rule. Accepting any single upper-case word would turn
+    /// "...through a Python API" into a section break.
+    @Test("an acronym ending a line is not a section")
+    func acronymIsNotASection() {
+        let result = PlainTextResumeParser().parse(acronyms)
+        #expect(result.document.sections.map(\.title) == ["EXPERIENCE"])
+        #expect(result.warnings.isEmpty)
+    }
+
+    /// A resume with no table has nothing wrong with it and should be told so: no warnings at
+    /// all, in any domain.
+    @Test("a clean single-column resume produces no warnings")
+    func cleanResumeIsSilent() {
+        let result = PlainTextResumeParser().parse(nurse)
+        #expect(result.warnings.isEmpty)
+        #expect(result.document.sections.map(\.title) == ["PROFILE", "EXPERIENCE"])
+        #expect(result.document.name == "SITI RAHAYU")
+    }
+
+    /// An email begins lower case, so it read as a continuation and was swallowed by the name.
+    @Test("contact details are not absorbed into the name")
+    func contactNotAbsorbed() {
+        for source in [webDeveloper, nurse, acronyms] {
+            let document = PlainTextResumeParser().parse(source).document
+            #expect(!document.name.contains("@"))
+            #expect(document.contactLines.contains { $0.contains("@") })
+        }
+    }
+}
