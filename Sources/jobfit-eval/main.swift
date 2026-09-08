@@ -76,6 +76,23 @@ if args.count >= 2, args[1] == "--ingest" {
     exit(0)
 }
 
+if args.count >= 3, args[1] == "--render-pdf" {
+    let source = try String(contentsOfFile: args[2], encoding: .utf8)
+    let document = LaTeXResumeParser().parse(source)
+    let out = URL(fileURLWithPath: args.count >= 4 ? args[3] : "resume.pdf")
+    let renderer = ResumePDFRenderer(maxPages: 2)
+    do {
+        let data = try renderer.render(document)
+        try data.write(to: out)
+        print("wrote \(out.path)  \(data.count) bytes")
+        print("pages at default style: \(renderer.pageCount(document))")
+    } catch {
+        print("FAILED: \(error.localizedDescription)")
+        exit(1)
+    }
+    exit(0)
+}
+
 if args.count == 3, args[1] == "--parse-resume" {
     let source = try String(contentsOfFile: args[2], encoding: .utf8)
     let doc = LaTeXResumeParser().parse(source)

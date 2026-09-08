@@ -209,6 +209,34 @@ Phase 4 therefore has to treat it structurally. A resume suggestion whose eviden
 sentence written in the collective voice must be flagged and confirmed before it reaches a draft.
 That is detectable in the chunk text deterministically, and it closes a gap the model cannot.
 
+## Resume export
+
+```sh
+./.build/debug/jobfit-eval --parse-resume datasets/templates/resume.tex
+./.build/debug/jobfit-eval --render-pdf   datasets/templates/resume.tex out.pdf
+```
+
+The PDF is drawn directly with Core Text. No LaTeX engine, nothing for a user to install, and
+it works on iOS as well as macOS. The LaTeX substitution path still exists for anyone who wants
+their own template rendered exactly, and needs `pdflatex` on the machine.
+
+Three things govern the layout, in this order. **At most two pages**, which the renderer enforces
+by measuring its own output and tightening size and margins in steps until it fits, or saying it
+cannot: cutting bullets to fit would silently drop something the user chose to keep.
+**Machine readable**, meaning real text in one column drawn in document order, with nothing that
+can make the visual order differ from the text stream. **Readable by a person**, which mostly
+means restraint.
+
+The single column is not a style preference. This user's own resume put skills in a two-column
+`tabular`, and extraction reads that as `Languages ML & Deep Learning LLM Engineering
+Infrastructure` with the values detached below, which is what an applicant tracking system sees.
+One labelled line per row keeps each label attached to its values:
+
+```
+Languages: Python, Swift, C++, SQL, JavaScript
+ML & Deep Learning: PyTorch, TensorFlow, Hugging Face, XGBoost, ...
+```
+
 ## Language
 
 The on-device model reads 23 languages and Indonesian is not one of them. It does not answer

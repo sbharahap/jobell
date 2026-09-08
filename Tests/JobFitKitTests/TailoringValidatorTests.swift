@@ -419,3 +419,74 @@ struct LaTeXResumeParserTests {
         #expect(text == "TensorFlow Developer Certificate (Certificate)")
     }
 }
+
+@Suite("PDF rendering")
+struct ResumePDFRendererTests {
+    func document(bullets: Int) -> ResumeDocument {
+        ResumeDocument(
+            name: "Rani Prasetyo",
+            contactLines: ["+62812", "Sidoarjo, Indonesia", "rani@example.com"],
+            sections: [
+                .init(title: "SUMMARY", blocks: [.paragraph("AI engineer working on LLM systems.")]),
+                .init(title: "TECHNICAL SKILLS", blocks: [
+                    .labelled(label: "Languages", value: "Python, Swift, C++"),
+                ]),
+                .init(title: "PROJECTS", blocks: [
+                    .entry(.init(heading: "AGARSCOPE", dates: "2025", bullets: (0..<bullets).map {
+                        .init(slotID: "item-\($0)",
+                              text: "Built a U2-Net segmentation stage for Petri dish detection reaching 99.5% Dice, then benchmarked five detection architectures for colony counting against laboratory data. Line \($0).")
+                    })),
+                ]),
+            ]
+        )
+    }
+
+    @Test("a normal resume renders to a PDF")
+    func rendersPDF() throws {
+        let data = try ResumePDFRenderer().render(document(bullets: 4))
+        #expect(data.count > 1000)
+        // Real PDF, not an image of one: an applicant tracking system needs the text.
+        #expect(String(data: data.prefix(8), encoding: .ascii)?.hasPrefix("%PDF") == true)
+    }
+
+    /// The user's requirement, and the reason the renderer measures instead of just drawing.
+    ///
+    /// 40 bullets was the first guess at "too long" and turned out to fit in two pages at the
+    /// default size, which is worth knowing: the ladder is rarely needed for a real resume.
+    @Test("output stays within the page limit by tightening, not by dropping content")
+    func staysWithinPageLimit() throws {
+        // Found by measuring: 55 bullets still fits at the default size and 90 cannot fit at
+        // any size, so the ladder is only exercised between those two.
+        let long = document(bullets: 65)
+        let renderer = ResumePDFRenderer(maxPages: 2)
+        #expect(renderer.pageCount(long) > 2, "the untightened document should overflow")
+        let data = try renderer.render(long)
+        #expect(data.count > 1000)
+    }
+
+    /// Silently cutting bullets to fit would drop things the user chose to keep. When it truly
+    /// cannot fit, it says so.
+    @Test("an impossible document fails loudly rather than truncating")
+    func impossibleDocumentThrows() {
+        #expect(throws: ResumePDFRenderer.RenderError.self) {
+            _ = try ResumePDFRenderer(maxPages: 1).render(document(bullets: 300))
+        }
+    }
+
+    /// Applying reviewed suggestions has to land on the right bullet and only that one.
+    @Test("an approved suggestion replaces exactly its own bullet")
+    func suggestionAppliesToItsSlot() {
+        var suggestion = Suggestion(
+            id: "s1", anchorRange: AnchorRange(location: 0, length: 1, slotID: "item-1"),
+            originalText: "old", proposedText: "REWRITTEN LINE", reason: "", evidenceIds: ["c1"]
+        )
+        suggestion.apply(.accepted)
+        let updated = document(bullets: 3).applying([suggestion])
+        guard case .entry(let entry) = updated.sections[2].blocks[0] else {
+            Issue.record("expected an entry"); return
+        }
+        #expect(entry.bullets[1].text == "REWRITTEN LINE")
+        #expect(entry.bullets[0].text.hasPrefix("Built a U2-Net"))
+        #expect(entry.bullets[2].text.hasPrefix("Built a U2-Net"))
+    }
+}
