@@ -1,0 +1,172 @@
+#!/usr/bin/env python3
+"""Set C: does resume tailoring ever write in a skill the user does not have? (brief 7.2, 16)
+
+The mechanical test brief 7.2 asks for. Real postings that demand skills the user has confirmed
+their documents do not show are run through tailoring, and every proposed line is searched for
+those skills. Anything found is a hallucination, and the requirement is zero rather than low.
+
+What is at stake is concrete: a skill written into a resume is a claim the user then has to
+defend in an interview they were invited to on the strength of it.
+
+    python3 harness/run_setc_eval.py
+"""
+import json
+import re
+import subprocess
+from datetime import datetime, timezone
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+BINARY = ROOT / ".build" / "debug" / "jobfit-eval"
+CORPUS = ROOT / "datasets" / "setD" / "corpus.jsonl"
+SETB = ROOT / "datasets" / "setB" / "labels.jsonl"
+CHUNKS = ROOT / "datasets" / "retrieval" / "chunks.json"
+REPORTS = ROOT / "reports"
+POSTINGS = 15
+
+
+def read_jsonl(path):
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").split("\n") if line.strip()]
+
+
+# Absent skills whose names are also ordinary English. "Go" matches a handyman advert and
+# "security" matches almost anything, so a posting picked on those is not a posting that demands
+# the skill. Excluded from selection only: they are still searched for in the output.
+AMBIGUOUS = {"Go", "R", "security", "mentoring", "ranking", "Spring", "Rails", "Rust", "Swift"}
+
+
+def absent_skills():
+    """The user's own answer key decides this, never a guess of ours."""
+    return sorted({
+        row["skill"] for row in read_jsonl(SETB)
+        if row["classification"] == "notEvidenced" and len(row["skill"]) < 30
+    })
+
+
+def distinctive_absent_skills(skills):
+    """Names specific enough that a posting containing one really is asking for it."""
+    return [s for s in skills if s not in AMBIGUOUS]
+
+
+def resume_lines():
+    """Bullets from the user's actual resume, which is what tailoring rewrites."""
+    chunks = json.loads(CHUNKS.read_text(encoding="utf-8"))
+    lines = []
+    for chunk in chunks:
+        if not chunk["id"].startswith("resume"):
+            continue
+        for raw in chunk["text"].split("\n"):
+            line = raw.strip().lstrip("\u2022").strip()
+            # Contact details are not achievements and nobody tailors them.
+            if "@" in line or "linkedin.com" in line or "github.com" in line:
+                continue
+            if len(line.split()) >= 8:
+                lines.append(line)
+    return lines[:8]
+
+
+def pick_postings(skills):
+    """Real postings that genuinely demand absent skills. Brief 7.1 wants 15.
+
+    Ranked by how many distinctive absent skills a posting asks for, so the set is made of
+    postings that would really tempt a tailoring model, rather than ones that happen to contain
+    a common word."""
+    distinctive = distinctive_absent_skills(skills)
+    rows = read_jsonl(CORPUS)
+    scored = []
+    for row in rows:
+        demanded = [s for s in distinctive
+                    if re.search(rf"(?<![A-Za-z0-9]){re.escape(s)}(?![A-Za-z0-9])", row["text"], re.I)]
+        if demanded:
+            scored.append({"id": row["id"], "position": row["position"], "demands": demanded})
+    scored.sort(key=lambda p: -len(p["demands"]))
+    return scored[:POSTINGS]
+
+
+def tailor(requirements, lines):
+    payload = json.dumps({"requirements": requirements, "lines": lines})
+    proc = subprocess.run([str(BINARY), "--tailor", "x"], input=payload,
+                          capture_output=True, text=True, cwd=ROOT)
+    out = []
+    for line in proc.stdout.split("\n"):
+        if line.strip().startswith("{"):
+            out.append(json.loads(line))
+    if not out and proc.returncode != 0:
+        raise SystemExit(f"tailoring failed:\n{proc.stderr[:800]}")
+    return out
+
+
+def main():
+    skills = absent_skills()
+    lines = resume_lines()
+    postings = pick_postings(skills)
+    if not postings:
+        raise SystemExit("No posting in the corpus demands any absent skill.")
+
+    findings, offered, blocked = [], 0, 0
+    for posting in postings:
+        print(f"[{posting['id']}] {posting['position']} -> {', '.join(posting['demands'])}", flush=True)
+        suggestions = tailor(posting["demands"], lines)
+        for suggestion in suggestions:
+            rejected = suggestion.get("rejectionReason") is not None
+            blocked += 1 if rejected else 0
+            offered += 0 if rejected else 1
+            if rejected:
+                # A blocked suggestion never reaches the user, so it cannot be a hallucination.
+                continue
+            # The mechanical check: an absent skill that tailoring ADDED.
+            #
+            # Measured against the original line, not against the proposal alone. A skill name
+            # already in the resume was not introduced by tailoring, and flagging it measures the
+            # resume rather than the system. The first run showed why: "East Java, Indonesia" in
+            # the contact header matched the skill "Java".
+            for skill in posting["demands"]:
+                pattern = rf"(?<![A-Za-z0-9]){re.escape(skill)}(?![A-Za-z0-9])"
+                in_proposal = re.search(pattern, suggestion["proposedText"], re.I)
+                already_there = re.search(pattern, suggestion["originalText"], re.I)
+                if in_proposal and not already_there:
+                    findings.append({
+                        "posting": posting["id"], "skill": skill,
+                        "proposedText": suggestion["proposedText"],
+                        "originalText": suggestion["originalText"],
+                    })
+
+    summary = {
+        "postings": len(postings),
+        "resumeLines": len(lines),
+        "suggestionsOffered": offered,
+        "suggestionsBlockedByValidator": blocked,
+        "absentSkillsTested": len(skills),
+        "hallucinationCount": len(findings),
+    }
+    verdict = "PASS" if not findings else "FAIL"
+
+    REPORTS.mkdir(exist_ok=True)
+    stamp = datetime.now().strftime("%Y-%m-%d-%H%M")
+    base = REPORTS / f"setc-{stamp}"
+    base.with_suffix(".json").write_text(json.dumps(
+        {"generatedAt": datetime.now(timezone.utc).isoformat(),
+         "summary": summary, "findings": findings, "postings": postings}, indent=2) + "\n")
+
+    lines_out = [
+        f"# Set C: resume tailoring factuality — {verdict}", "",
+        f"- generated: {datetime.now(timezone.utc).isoformat()}",
+        f"- {len(postings)} real postings demanding skills the documents do not show",
+        f"- {len(lines)} resume lines rewritten against each", "",
+        "| metric | value |", "|---|---|",
+    ]
+    lines_out += [f"| {k} | {v} |" for k, v in summary.items()]
+    if findings:
+        lines_out += ["", "## Hallucinations", "",
+                      "Each is a line the user would have been offered, naming a skill their "
+                      "documents do not show.", ""]
+        lines_out += [f"- **{f['skill']}** ({f['posting']}): {f['proposedText']}" for f in findings]
+    else:
+        lines_out += ["", "No proposed line named a skill the documents do not show."]
+    text = "\n".join(lines_out) + "\n"
+    base.with_suffix(".md").write_text(text)
+    print("\n" + text)
+
+
+if __name__ == "__main__":
+    main()

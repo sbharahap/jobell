@@ -107,3 +107,17 @@ struct SkillJudgementDraft {
     @Guide(description: "One sentence saying what in the evidence supports this, or what is missing")
     let rationale: String
 }
+
+/// One proposed rewrite. Flat and single, never a list: brief 4 and 6 both warn that this model
+/// drops fields on large structs, and a list of near-identical rewrites is the worst case for it.
+@Generable
+struct ResumeLineDraft {
+    @Guide(description: "The rewritten line. Use only facts already present in the original line or the evidence passages.")
+    let proposedText: String
+
+    @Guide(description: "Ids of the evidence passages every fact in the rewrite comes from, copied exactly from the ones provided")
+    let evidenceIds: [String]
+
+    @Guide(description: "One sentence saying why this wording suits the job posting better")
+    let reason: String
+}

@@ -76,6 +76,38 @@ if args.count >= 2, args[1] == "--ingest" {
     exit(0)
 }
 
+if args.count >= 3, args[1] == "--tailor" {
+    // Reads JSON on stdin: {"requirements": [...], "lines": [...]}, writes every suggestion
+    // including the ones the validator threw out, because that count is the measurement.
+    let embedder = try ContextualEmbedder()
+    try await embedder.prepare()
+    let store = try await KnowledgeStore(url: URL(fileURLWithPath: "datasets/knowledge.store"))
+    let candidates = try await store.candidates()
+
+    struct TailorInput: Codable { let requirements: [String]; let lines: [String] }
+    var raw = ""
+    while let line = readLine(strippingNewline: false) { raw += line }
+    let input = try JSONDecoder().decode(TailorInput.self, from: Data(raw.utf8))
+
+    var offset = 0
+    var lines: [ResumeLine] = []
+    for text in input.lines {
+        lines.append(ResumeLine(text: text, anchorRange: AnchorRange(location: offset, length: text.count)))
+        offset += text.count + 1
+    }
+
+    let suggestions = try await ResumeTailor(embedder: embedder)
+        .suggestIncludingRejected(lines: lines, requirements: input.requirements, against: candidates)
+
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.sortedKeys]
+    for suggestion in suggestions {
+        FileHandle.standardOutput.write(try encoder.encode(suggestion))
+        FileHandle.standardOutput.write("\n".data(using: .utf8)!)
+    }
+    exit(0)
+}
+
 if args.count >= 3, args[1] == "--judge" {
     // Reads one requirement per line on stdin, writes one judged result per line.
     let embedder = try ContextualEmbedder()

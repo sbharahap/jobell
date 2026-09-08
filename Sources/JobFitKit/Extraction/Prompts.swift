@@ -57,7 +57,11 @@ public enum Prompts {
     ///   the same tier for both, so the distinction was inviting the reader to believe in a
     ///   judgement the system cannot make. gap against unknown was the fault p12 was still
     ///   fighting, and it disappears with the class rather than being argued into the model.
-    public static let version = "p13"
+    /// - p14 adds resume tailoring. Written after its validator and that validator's tests, as
+    ///   brief 10 requires. The prompt does not plead with the model to avoid inventing: set B
+    ///   measured that it claimed evidence for 48 of 48 skills the documents do not contain, so
+    ///   a request is worth nothing here and only the validator is load-bearing.
+    public static let version = "p14"
 
     static func postingPayload(_ source: String) -> String {
         "JOB POSTING:\n\n\(source)"
@@ -177,6 +181,44 @@ public enum Prompts {
         \(skill)
 
         EVIDENCE PASSAGES:
+        \(passages)
+        """
+    }
+
+    /// Rewrites one resume line for one posting.
+    ///
+    /// Kept short on purpose. Every fact in the output is checked against the cited evidence by
+    /// `TailoringValidator` afterwards, so the prompt asks for a good rewrite rather than
+    /// negotiating about honesty, which brief 0.1 says is enforced in code and not in wording.
+    static let resumeLine = """
+    You rewrite one line of a resume so it speaks to a particular job posting.
+
+    You are given the line as it stands, what the posting asks for, and passages from the
+    candidate's own documents.
+
+    Rules:
+    - Use only facts already in the original line or in the passages. Never add a technology,
+    a number, a duration or an achievement that is not there.
+    - You may reorder, re-emphasise, and change wording. Leading with what the posting cares
+    about is the point of the exercise.
+    - Keep it one line, about the same length. A resume bullet is not a paragraph.
+    - Cite the id of every passage a fact came from, copied exactly as given.
+    - If the line already suits the posting and nothing useful can be changed, return it
+    unchanged and say so in the reason.
+    """
+
+    static func resumeLinePayload(
+        line: String, requirement: String, evidence: [(id: String, text: String)]
+    ) -> String {
+        let passages = evidence.map { "[\($0.id)] \($0.text)" }.joined(separator: "\n\n")
+        return """
+        THE POSTING ASKS FOR:
+        \(requirement)
+
+        THE RESUME LINE AS IT STANDS:
+        \(line)
+
+        PASSAGES FROM THE CANDIDATE'S DOCUMENTS:
         \(passages)
         """
     }

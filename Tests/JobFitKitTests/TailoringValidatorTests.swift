@@ -1,0 +1,290 @@
+import Testing
+@testable import JobFitKit
+
+/// Written before the tailoring prompt, as brief 10 requires, and stricter than the skill
+/// validator because the output is different in kind.
+///
+/// A wrong skill classification shows the user a wrong label on a screen. A wrong resume line
+/// goes into a document they send to an employer and then have to defend in an interview. So a
+/// suggestion carrying an unsupported claim is rejected outright rather than weakened: brief
+/// 7.2 makes the hallucination rate zero, and there is no softer version of zero.
+@Suite("Tailoring validator")
+struct TailoringValidatorTests {
+    let evidence: [String: String] = [
+        "resume#1": "AGARSCOPE - Automated Bacterial Colony Counting. Built a U2-Net segmentation "
+            + "stage for Petri dish detection (99.5% Dice, 99.1% IoU), then benchmarked five "
+            + "detection architectures for colony counting, reaching 4.63 mean absolute error.",
+        "resume#2": "VIREEL. MLX Whisper speech-to-text feeding a 4-bit quantized "
+            + "Llama-3.2-3B-Instruct summarizer. Reached 88.7% transcription accuracy.",
+        "portfolio#5": "OPTENSE. Finally, we utilize Rust and Apple Push Notification services "
+            + "to deliver violation data in real time to the iOS application.",
+    ]
+
+    func validate(original: String, proposed: String, cites: [String]) -> Suggestion {
+        TailoringValidator(evidenceChunks: evidence).validate(
+            Suggestion(
+                id: "s1",
+                anchorRange: AnchorRange(location: 0, length: original.count),
+                originalText: original,
+                proposedText: proposed,
+                reason: "tailored to the posting",
+                evidenceIds: cites
+            )
+        )
+    }
+
+    // MARK: - Rewording is allowed
+
+    /// The whole point of tailoring: the same facts, worded for this posting. Nothing new is
+    /// claimed here, so nothing should be blocked.
+    @Test("rewording the same facts survives")
+    func rewordingSurvives() {
+        let out = validate(
+            original: "Built a U2-Net segmentation stage for Petri dish detection",
+            proposed: "Designed and shipped a U2-Net segmentation stage for Petri dish detection",
+            cites: ["resume#1"]
+        )
+        #expect(out.status == .pending)
+        #expect(out.rejectionReason == nil)
+    }
+
+    @Test("dropping detail is allowed")
+    func shorteningSurvives() {
+        let out = validate(
+            original: "Built a U2-Net segmentation stage for Petri dish detection (99.5% Dice)",
+            proposed: "Built a U2-Net segmentation stage for Petri dish detection",
+            cites: ["resume#1"]
+        )
+        #expect(out.rejectionReason == nil)
+    }
+
+    // MARK: - Invented technologies
+
+    /// The failure this exists for. The posting wants Kubernetes, the documents have never
+    /// heard of it, and a helpful model adds it.
+    @Test("a technology that appears nowhere is rejected")
+    func inventedTechnologyRejected() {
+        let out = validate(
+            original: "Built a U2-Net segmentation stage for Petri dish detection",
+            proposed: "Built a U2-Net segmentation stage deployed on Kubernetes",
+            cites: ["resume#1"]
+        )
+        #expect(out.status == .rejected)
+        #expect(out.rejectionReason?.contains("Kubernetes") == true)
+    }
+
+    /// Real elsewhere in the knowledge base but not in what this line cites: still not evidence
+    /// for this line.
+    @Test("a technology from an uncited chunk is rejected")
+    func technologyFromUncitedChunkRejected() {
+        let out = validate(
+            original: "Built a U2-Net segmentation stage for Petri dish detection",
+            proposed: "Built a U2-Net segmentation stage using MLX Whisper",
+            cites: ["resume#1"]
+        )
+        #expect(out.status == .rejected)
+    }
+
+    // MARK: - Invented numbers
+
+    /// Brief 0.1 names numbers alongside skills. An invented metric is the most quotable thing
+    /// on a resume and the easiest to be caught out on.
+    @Test("a number that appears nowhere is rejected")
+    func inventedNumberRejected() {
+        let out = validate(
+            original: "Built a U2-Net segmentation stage for Petri dish detection",
+            proposed: "Built a U2-Net segmentation stage, cutting processing time by 40%",
+            cites: ["resume#1"]
+        )
+        #expect(out.status == .rejected)
+        #expect(out.rejectionReason?.contains("40") == true)
+    }
+
+    @Test("a number that is in the evidence survives")
+    func supportedNumberSurvives() {
+        let out = validate(
+            original: "Built a U2-Net segmentation stage for Petri dish detection",
+            proposed: "Built a U2-Net segmentation stage for Petri dish detection at 99.5% Dice",
+            cites: ["resume#1"]
+        )
+        #expect(out.rejectionReason == nil)
+    }
+
+    // MARK: - Citations
+
+    @Test("a suggestion citing nothing is rejected")
+    func uncitedRejected() {
+        let out = validate(
+            original: "Built a U2-Net segmentation stage",
+            proposed: "Architected a U2-Net segmentation pipeline",
+            cites: []
+        )
+        #expect(out.status == .rejected)
+    }
+
+    @Test("a suggestion citing a chunk that does not exist is rejected")
+    func inventedCitationRejected() {
+        let out = validate(
+            original: "Built a U2-Net segmentation stage",
+            proposed: "Architected a U2-Net segmentation pipeline",
+            cites: ["resume#99"]
+        )
+        #expect(out.status == .rejected)
+    }
+
+    // MARK: - Collective voice
+
+    /// The portfolio says "we utilize Rust" and the Rust was a teammate's. No model recovers
+    /// that from the text, so the suggestion is flagged for confirmation rather than trusted.
+    @Test("evidence written in the collective voice is flagged, not silently trusted")
+    func collectiveVoiceFlagged() {
+        let out = validate(
+            original: "Delivered violation data to the iOS application",
+            proposed: "Delivered violation data to the iOS application using Rust",
+            cites: ["portfolio#5"]
+        )
+        #expect(out.collectiveVoiceEvidence)
+    }
+
+    @Test("evidence written in the first person singular is not flagged")
+    func singularVoiceNotFlagged() {
+        let out = validate(
+            original: "Built a U2-Net segmentation stage",
+            proposed: "Built and benchmarked a U2-Net segmentation stage",
+            cites: ["resume#1"]
+        )
+        #expect(!out.collectiveVoiceEvidence)
+    }
+
+    // MARK: - The user's own words are never blocked
+
+    /// Brief 16.2 draws this line deliberately. The validator stops the AI inventing; it does
+    /// not police what the user writes about themselves. The UI marks it instead.
+    @Test("a manual edit is never rejected, however unsupported")
+    func manualEditNeverBlocked() {
+        var suggestion = Suggestion(
+            id: "s1", anchorRange: AnchorRange(location: 0, length: 10),
+            originalText: "Built a segmentation stage",
+            proposedText: "Built a segmentation stage",
+            reason: "", evidenceIds: ["resume#1"]
+        )
+        suggestion.apply(.editedManual, manualText: "Led a 30-person Kubernetes migration")
+        let out = TailoringValidator(evidenceChunks: evidence).validate(suggestion)
+        #expect(out.status == .editedManual)
+        #expect(out.finalText == "Led a 30-person Kubernetes migration")
+        #expect(out.rejectionReason == nil)
+    }
+}
+
+@Suite("Resume template")
+struct ResumeTemplateTests {
+    let source = """
+    \\documentclass{article}
+    \\begin{document}
+    \\section{Projects}
+    \\resumeItem{Built a U2-Net segmentation stage for \\textbf{Petri dish} detection}
+    \\resumeItem{Architected an end-to-end on-device pipeline}
+    \\end{document}
+    """
+
+    /// Content nests: an item containing \\textbf{...} has an inner pair, and a non-greedy
+    /// regular expression stops at the first closing brace and silently truncates the line.
+    @Test("nested braces do not truncate a slot")
+    func nestedBraces() {
+        let slots = ResumeTemplate(id: "t", rawSource: source).slots()
+        #expect(slots.count == 2)
+        #expect(slots[0].text == "Built a U2-Net segmentation stage for \\textbf{Petri dish} detection")
+        #expect(slots[1].text == "Architected an end-to-end on-device pipeline")
+    }
+
+    /// Brief 16.3: only the content changes. Everything else in the file is the user's and is
+    /// left exactly as it was.
+    @Test("substitution changes the content and nothing else")
+    func substitutionLeavesStructureAlone() {
+        let template = ResumeTemplate(id: "t", rawSource: source)
+        let slots = template.slots()
+        var suggestion = Suggestion(
+            id: "s1",
+            anchorRange: AnchorRange(location: 0, length: 10, slotID: slots[0].id),
+            originalText: slots[0].text,
+            proposedText: "Designed a U2-Net segmentation stage",
+            reason: "", evidenceIds: ["c1"]
+        )
+        suggestion.apply(.accepted)
+
+        let rendered = PDFExporter().render(template: template, suggestions: [suggestion])
+        #expect(rendered.contains("\\documentclass{article}"))
+        #expect(rendered.contains("\\section{Projects}"))
+        #expect(rendered.contains("Designed a U2-Net segmentation stage"))
+        #expect(rendered.contains("Architected an end-to-end on-device pipeline"))
+        #expect(!rendered.contains("Built a U2-Net"))
+    }
+
+    /// A stray percent sign comments out the rest of a line, and the document quietly loses its
+    /// ending. User text has to be escaped before it becomes LaTeX.
+    @Test("characters that mean something to LaTeX are escaped")
+    func escaping() {
+        #expect(PDFExporter.escapeForLaTeX("Cut cost by 40% & shipped") == "Cut cost by 40\\% \\& shipped")
+        #expect(PDFExporter.escapeForLaTeX("C_index") == "C\\_index")
+    }
+
+    /// Editing front to back invalidates every later range. Back to front keeps them valid.
+    @Test("multiple substitutions do not shift each other")
+    func multipleSubstitutions() {
+        let template = ResumeTemplate(id: "t", rawSource: source)
+        let slots = template.slots()
+        let suggestions = slots.enumerated().map { index, slot -> Suggestion in
+            var suggestion = Suggestion(
+                id: "s\(index)",
+                anchorRange: AnchorRange(location: 0, length: 1, slotID: slot.id),
+                originalText: slot.text,
+                proposedText: "REPLACED-\(index) with a much longer line than the original had",
+                reason: "", evidenceIds: ["c1"]
+            )
+            suggestion.apply(.accepted)
+            return suggestion
+        }
+        let rendered = PDFExporter().render(template: template, suggestions: suggestions)
+        #expect(rendered.contains("REPLACED-0"))
+        #expect(rendered.contains("REPLACED-1"))
+        #expect(rendered.contains("\\end{document}"))
+    }
+}
+
+@Suite("Export gating")
+struct ExportGatingTests {
+    func suggestion(_ id: String, _ status: SuggestionStatus) -> Suggestion {
+        var s = Suggestion(id: id, anchorRange: AnchorRange(location: 0, length: 1),
+                           originalText: "a", proposedText: "b", reason: "", evidenceIds: ["c1"])
+        s.apply(status)
+        return s
+    }
+
+    /// Brief 16.2 and 16.3. The lock exists so nobody exports a document containing a rewrite
+    /// they never looked at.
+    @Test("export stays locked while anything is pending")
+    func lockedWhilePending() {
+        let session = TailoringSession(suggestions: [
+            suggestion("1", .accepted), suggestion("2", .pending),
+        ])
+        #expect(!session.canExport)
+        #expect(session.pendingCount == 1)
+    }
+
+    @Test("every kind of decision counts as reviewed")
+    func allDecisionsUnlock() {
+        let session = TailoringSession(suggestions: [
+            suggestion("1", .accepted), suggestion("2", .rejected), suggestion("3", .editedManual),
+        ])
+        #expect(session.canExport)
+    }
+
+    @Test("a rejected suggestion exports the original line, never the proposal")
+    func rejectedKeepsOriginal() {
+        var s = Suggestion(id: "1", anchorRange: AnchorRange(location: 0, length: 1),
+                           originalText: "the original", proposedText: "the proposal",
+                           reason: "", evidenceIds: ["c1"])
+        s.apply(.rejected)
+        #expect(s.finalText == "the original")
+    }
+}
