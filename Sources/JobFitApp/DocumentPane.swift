@@ -1,4 +1,3 @@
-import JobFitKit
 import SwiftUI
 
 /// The whole resume, with the lines that carry a suggestion marked according to what the user

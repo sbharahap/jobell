@@ -1,4 +1,3 @@
-import JobFitKit
 import SwiftUI
 
 /// Suggestion cards down the right of the document, in the order the lines appear (brief 19,
