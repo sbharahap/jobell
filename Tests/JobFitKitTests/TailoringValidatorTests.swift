@@ -337,3 +337,85 @@ struct BareItemTemplateTests {
         #expect(rendered.contains("\\end{itemize}"))
     }
 }
+
+@Suite("LaTeX resume parsing")
+struct LaTeXResumeParserTests {
+    /// Everything here was a real defect against the first resume the parser was given.
+    let skills = """
+    \\begin{rSection}{TECHNICAL SKILLS}
+    \\begin{minipage}{\\linewidth}\\small
+    \\begin{tabular}{@{}p{0.20\\linewidth} p{0.78\\linewidth}}
+        \\textbf{Languages} & Python, Swift, C++ \\\\[2pt]
+        \\textbf{ML \\& Deep Learning} & PyTorch, TensorFlow \\\\[2pt]
+    \\end{tabular}
+    \\end{minipage}
+    \\end{rSection}
+    """
+
+    func labelled(_ source: String) -> [(String, String)] {
+        LaTeXResumeParser().parse(source).sections.flatMap { section in
+            section.blocks.compactMap { block in
+                if case .labelled(let label, let value) = block { return (label, value) }
+                return nil
+            }
+        }
+    }
+
+    /// A two-column table extracts as "Languages ML & Deep Learning ..." with the values
+    /// detached below, which is what an applicant tracking system reads. One labelled line per
+    /// row keeps each label attached to its own values.
+    @Test("a skills table becomes one labelled line per row")
+    func tableBecomesLabelledLines() {
+        let rows = labelled(skills)
+        #expect(rows.count == 2)
+        #expect(rows[0] == ("Languages", "Python, Swift, C++"))
+    }
+
+    /// An escaped ampersand is text, not a column separator. Splitting on it cut this label in
+    /// half and left it reading "ML".
+    @Test("an escaped ampersand stays inside the label")
+    func escapedAmpersandSurvives() {
+        #expect(labelled(skills)[1].0 == "ML & Deep Learning")
+    }
+
+    /// The column spec closes several braces before its own, so cutting at the first "}" leaves
+    /// "p0.20 p0.78" glued to the first label.
+    @Test("the column specification does not leak into the first label")
+    func columnSpecStripped() {
+        #expect(!labelled(skills)[0].0.contains("linewidth"))
+        #expect(!labelled(skills)[0].0.contains("p0.20"))
+    }
+
+    /// "\\\\[2pt]" is row spacing and otherwise arrives as the start of the next label.
+    @Test("row spacing is not read as content")
+    func rowSpacingStripped() {
+        #expect(!labelled(skills)[1].0.contains("2pt"))
+    }
+
+    @Test("layout wrappers do not become paragraphs")
+    func wrappersDropped() {
+        let paragraphs = LaTeXResumeParser().parse(skills).sections.flatMap { section in
+            section.blocks.compactMap { block -> String? in
+                if case .paragraph(let text) = block { return text }
+                return nil
+            }
+        }
+        #expect(!paragraphs.contains { $0.contains("minipage") })
+    }
+
+    @Test("a link keeps its label and drops its url")
+    func hrefKeepsLabel() {
+        let source = """
+        \\begin{rSection}{CERTIFICATIONS}
+        \\begin{itemize}
+        \\item \\textbf{TensorFlow Developer Certificate} \\href{https://credential.net/x}{(Certificate)}
+        \\end{itemize}
+        \\end{rSection}
+        """
+        let text = LaTeXResumeParser().parse(source).sections[0].blocks.compactMap { block -> String? in
+            if case .entry(let entry) = block { return entry.bullets.first?.text }
+            return nil
+        }.first
+        #expect(text == "TensorFlow Developer Certificate (Certificate)")
+    }
+}

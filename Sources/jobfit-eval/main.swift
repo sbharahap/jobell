@@ -76,6 +76,30 @@ if args.count >= 2, args[1] == "--ingest" {
     exit(0)
 }
 
+if args.count == 3, args[1] == "--parse-resume" {
+    let source = try String(contentsOfFile: args[2], encoding: .utf8)
+    let doc = LaTeXResumeParser().parse(source)
+    print("NAMA: \(doc.name)")
+    for line in doc.contactLines { print("  kontak: \(line)") }
+    for section in doc.sections {
+        print("\n== \(section.title)")
+        for block in section.blocks {
+            switch block {
+            case .paragraph(let text):
+                print("  paragraf: \(text.prefix(80))...")
+            case .labelled(let label, let value):
+                print("  \(label): \(value.prefix(70))")
+            case .entry(let entry):
+                let dates = entry.dates.map { "  [\($0)]" } ?? ""
+                print("  entri: \(entry.heading)\(dates)")
+                if let sub = entry.subheading { print("         \(sub.prefix(70))") }
+                for bullet in entry.bullets { print("       - [\(bullet.slotID)] \(bullet.text.prefix(70))") }
+            }
+        }
+    }
+    exit(0)
+}
+
 if args.count == 3, args[1] == "--slots" {
     let source = try String(contentsOfFile: args[2], encoding: .utf8)
     let template = ResumeTemplate(id: "user", rawSource: source)
