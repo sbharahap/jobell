@@ -117,6 +117,29 @@ produced them. Re-run after any prompt change and keep both files: the trend is 
 ./.build/debug/jobfit-eval --detect page1.png page2.png            # detected language
 ```
 
+## The app
+
+macOS only for now. The project file is generated from `project.yml`, so it stays readable in a
+diff and is never edited by hand:
+
+```sh
+xcodegen generate
+DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer \
+  xcodebuild -project JobFit.xcodeproj -scheme JobFit build
+```
+
+`xcodegen` reads the source tree at generation time, so run it again after adding a file or the
+new file is silently left out of the target.
+
+The one screen it has is the resume review from brief 16.1: the whole document on the left with
+suggested lines marked, and the suggestions as cards down the right in document order. Accept,
+reject or rewrite each one; there is no accept-all, because every line is a claim about the
+person. Export unlocks only when all of them have a decision.
+
+Suggestions the user writes themselves are marked in the interface as unchecked, since the
+validator deliberately does not police what someone says about their own experience. Evidence
+written in the collective voice is flagged too.
+
 ## Knowledge base
 
 ```sh

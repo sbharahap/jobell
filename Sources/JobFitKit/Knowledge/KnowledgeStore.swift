@@ -19,7 +19,18 @@ public final class KnowledgeStore {
         context = ModelContext(container)
     }
 
+    /// One location for the app and the command line both.
+    ///
+    /// They had drifted apart, the CLI writing into the project folder and the app reading
+    /// Application Support, which would have left the app with no documents while every eval
+    /// number said the index was fine. Whatever the harness measures has to be the same store
+    /// the app opens, or the numbers describe something nobody uses.
+    ///
+    /// `JOBFIT_STORE` overrides it, for tests that need a scratch database.
     public static func defaultURL() -> URL {
+        if let override = ProcessInfo.processInfo.environment["JOBFIT_STORE"], !override.isEmpty {
+            return URL(fileURLWithPath: override)
+        }
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("JobFit", isDirectory: true)
         try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)

@@ -64,7 +64,7 @@ if args.count == 3, args[1] == "--tokens" {
 
 if args.count >= 2, args[1] == "--ingest" {
     let folder = URL(fileURLWithPath: args.count >= 3 ? args[2] : "datasets/documents")
-    let storeURL = URL(fileURLWithPath: "datasets/knowledge.store")
+    let storeURL = KnowledgeStore.defaultURL()
     let embedder = try ContextualEmbedder()
     try await embedder.prepare()
     let store = try await KnowledgeStore(url: storeURL)
@@ -133,7 +133,7 @@ if args.count >= 3, args[1] == "--tailor" {
     // including the ones the validator threw out, because that count is the measurement.
     let embedder = try ContextualEmbedder()
     try await embedder.prepare()
-    let store = try await KnowledgeStore(url: URL(fileURLWithPath: "datasets/knowledge.store"))
+    let store = try await KnowledgeStore(url: KnowledgeStore.defaultURL())
     let candidates = try await store.candidates()
 
     struct TailorInput: Codable { let requirements: [String]; let lines: [String] }
@@ -164,7 +164,7 @@ if args.count >= 3, args[1] == "--judge" {
     // Reads one requirement per line on stdin, writes one judged result per line.
     let embedder = try ContextualEmbedder()
     try await embedder.prepare()
-    let store = try await KnowledgeStore(url: URL(fileURLWithPath: "datasets/knowledge.store"))
+    let store = try await KnowledgeStore(url: KnowledgeStore.defaultURL())
     let candidates = try await store.candidates()
     let matcher = SkillMatcher(embedder: embedder)
 
@@ -207,7 +207,7 @@ if args.count >= 3, args[1] == "--judge" {
 
 if args.count >= 2, args[1] == "--export-chunks" {
     let out = URL(fileURLWithPath: args.count >= 3 ? args[2] : "datasets/retrieval/chunks.json")
-    let store = try await KnowledgeStore(url: URL(fileURLWithPath: "datasets/knowledge.store"))
+    let store = try await KnowledgeStore(url: KnowledgeStore.defaultURL())
     struct ExportedChunk: Codable {
         let id: String, document: String, sectionLabel: String, text: String
         let pageNumber: Int?, order: Int
@@ -237,7 +237,7 @@ if args.count >= 3, args[1] == "--retrieve" {
     let weight = args.count >= 4 ? (Double(args[3]) ?? 0.7) : 0.7
     let embedder = try ContextualEmbedder()
     try await embedder.prepare()
-    let store = try await KnowledgeStore(url: URL(fileURLWithPath: "datasets/knowledge.store"))
+    let store = try await KnowledgeStore(url: KnowledgeStore.defaultURL())
     let candidates = try await store.candidates()
     let search = HybridSearch(semanticWeight: weight)
 
@@ -263,7 +263,7 @@ if args.count >= 3, args[1] == "--search" {
     let query = args[2]
     let embedder = try ContextualEmbedder()
     try await embedder.prepare()
-    let store = try await KnowledgeStore(url: URL(fileURLWithPath: "datasets/knowledge.store"))
+    let store = try await KnowledgeStore(url: KnowledgeStore.defaultURL())
     let candidates = try await store.candidates()
     let hits = HybridSearch().search(
         query: query, queryEmbedding: try embedder.embed(query), in: candidates, limit: 5

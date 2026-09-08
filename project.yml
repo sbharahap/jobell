@@ -1,0 +1,41 @@
+name: JobFit
+
+# The app is defined here rather than in a binary .xcodeproj so it stays readable, reviewable in
+# a diff, and regenerable with `xcodegen generate`.
+options:
+  bundleIdPrefix: com.sbharahap
+  deploymentTarget:
+    macOS: "26.0"
+  createIntermediateGroups: true
+
+packages:
+  JobFitKit:
+    path: .
+
+targets:
+  JobFit:
+    type: application
+    platform: macOS
+    sources:
+      - path: Sources/JobFitApp
+    dependencies:
+      - package: JobFitKit
+        product: JobFitKit
+    settings:
+      base:
+        PRODUCT_NAME: JobFit
+        MARKETING_VERSION: "0.1"
+        CURRENT_PROJECT_VERSION: "1"
+        SWIFT_VERSION: "6.0"
+        ENABLE_HARDENED_RUNTIME: YES
+        CODE_SIGN_STYLE: Automatic
+        INFOPLIST_KEY_NSHumanReadableCopyright: ""
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
+    entitlements:
+      path: Sources/JobFitApp/JobFit.entitlements
+      properties:
+        # Sandboxed, and the only thing it may reach outside its container is a file the user
+        # picked themselves. Personal documents stay on the device (brief 0.4).
+        com.apple.security.app-sandbox: true
+        com.apple.security.files.user-selected.read-write: true

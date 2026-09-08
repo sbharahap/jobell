@@ -1,0 +1,130 @@
+import JobFitKit
+import SwiftUI
+
+/// The whole resume, with the lines that carry a suggestion marked according to what the user
+/// has decided about them (brief 16.1, 19 part D).
+///
+/// Text shown is always `finalText`, so the page reads as the resume will actually export. A
+/// pending line still shows the original wording: nothing is applied until it is chosen.
+struct DocumentPane: View {
+    let model: ReviewModel
+    @Binding var editing: String?
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                if let document = model.previewDocument {
+                    header(document)
+                    ForEach(Array(document.sections.enumerated()), id: \.offset) { _, section in
+                        sectionView(section)
+                    }
+                }
+            }
+            .padding(30)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .background(Color(nsColor: .textBackgroundColor))
+    }
+
+    private func header(_ document: ResumeDocument) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(document.name).font(.system(size: 22, weight: .semibold))
+            Text(document.contactLines.joined(separator: "  ·  "))
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    private func sectionView(_ section: ResumeDocument.Section) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(section.title.uppercased())
+                .font(.caption.weight(.bold))
+                .foregroundStyle(.secondary)
+            Divider()
+            ForEach(Array(section.blocks.enumerated()), id: \.offset) { _, block in
+                blockView(block)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func blockView(_ block: ResumeDocument.Block) -> some View {
+        switch block {
+        case .paragraph(let text):
+            Text(text).font(.callout)
+        case .labelled(let label, let value):
+            (Text(label + ": ").font(.callout.weight(.semibold)) + Text(value).font(.callout))
+        case .entry(let entry):
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(entry.heading).font(.callout.weight(.semibold))
+                    Spacer()
+                    if let dates = entry.dates {
+                        Text(dates).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                if let subheading = entry.subheading {
+                    Text(subheading).font(.caption).foregroundStyle(.secondary)
+                }
+                ForEach(entry.bullets, id: \.slotID) { bullet in
+                    bulletView(bullet)
+                }
+            }
+            .padding(.top, 4)
+        }
+    }
+
+    private func bulletView(_ bullet: ResumeDocument.Bullet) -> some View {
+        let suggestion = model.suggestion(forSlot: bullet.slotID)
+        return HStack(alignment: .top, spacing: 8) {
+            Text("\u{2022}").font(.callout).foregroundStyle(.secondary)
+            Text(bullet.text)
+                .font(.callout)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.vertical, 3)
+        .padding(.horizontal, 6)
+        .background(SuggestionStyle.background(for: suggestion?.status), in: .rect(cornerRadius: 4))
+        .overlay(alignment: .leading) {
+            if let suggestion {
+                // A coloured edge rather than a filled block: the state has to be visible
+                // without making the sentence itself harder to read.
+                Rectangle()
+                    .fill(SuggestionStyle.accent(for: suggestion.status))
+                    .frame(width: 3)
+            }
+        }
+        .contentShape(.rect)
+        .onTapGesture {
+            if let suggestion { editing = suggestion.id }
+        }
+    }
+}
+
+/// One place deciding what each state looks like, so the document and the margin agree.
+enum SuggestionStyle {
+    static func accent(for status: SuggestionStatus?) -> Color {
+        switch status {
+        case .pending: .orange
+        case .accepted: .green
+        case .rejected: .red
+        // Brief 16.2 requires manual edits to look different from anything the system checked.
+        case .editedManual: .blue
+        case nil: .clear
+        }
+    }
+
+    static func background(for status: SuggestionStatus?) -> Color {
+        guard let status else { return .clear }
+        return accent(for: status).opacity(status == .rejected ? 0.05 : 0.10)
+    }
+
+    static func label(for status: SuggestionStatus) -> String {
+        switch status {
+        case .pending: "Suggestion"
+        case .accepted: "Accepted"
+        case .rejected: "Rejected, original kept"
+        case .editedManual: "Edited by you"
+        }
+    }
+}
