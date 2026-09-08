@@ -92,6 +92,21 @@ private struct StartPanel: View {
                 .fixedSize(horizontal: false, vertical: true)
 
             Button("Choose resume file…") { chooseTemplate() }
+            Text("LaTeX, PDF, Markdown or plain text.")
+                .font(.caption).foregroundStyle(.secondary)
+
+            if !model.sourceWarnings.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(model.sourceWarnings, id: \.self) { warning in
+                        Label(warning, systemImage: "exclamationmark.triangle")
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .padding(10)
+                .background(.orange.opacity(0.08), in: .rect(cornerRadius: 6))
+            }
 
             if model.document != nil {
                 Divider()
@@ -117,7 +132,11 @@ private struct StartPanel: View {
 
     private func chooseTemplate() {
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = [UTType(filenameExtension: "tex") ?? .plainText, .plainText]
+        panel.allowedContentTypes = [
+            UTType(filenameExtension: "tex") ?? .plainText,
+            .pdf, .plainText,
+            UTType(filenameExtension: "md") ?? .plainText,
+        ]
         panel.allowsMultipleSelection = false
         guard panel.runModal() == .OK, let url = panel.url else { return }
         model.loadTemplate(url)

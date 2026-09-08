@@ -24,6 +24,9 @@ final class ReviewModel {
     /// will fill this from an analysed posting.
     var requirements: String = ""
     var exportMessage: String?
+    /// Problems in the source file that no parser can repair, shown rather than swallowed
+    /// (brief 10).
+    var sourceWarnings: [String] = []
 
     /// The document as it would be exported: every accepted and manually edited line applied,
     /// every rejected one left alone. Shown live so the user always sees the whole resume as it
@@ -40,10 +43,28 @@ final class ReviewModel {
         session.suggestions.first { $0.anchorRange.slotID == slotID }
     }
 
+    /// A `.tex` file still says which words are a heading and which are a table cell. A PDF
+    /// says only where the ink sat, so structure has to be inferred and whatever the original
+    /// scrambled on the way out stays scrambled. Both are accepted, and the difference is
+    /// reported rather than hidden.
     func loadTemplate(_ url: URL) {
         do {
-            let source = try String(contentsOf: url, encoding: .utf8)
-            document = LaTeXResumeParser().parse(source)
+            sourceWarnings = []
+            if url.pathExtension.lowercased() == "tex" {
+                document = LaTeXResumeParser().parse(try String(contentsOf: url, encoding: .utf8))
+            } else {
+                let text = try DocumentIngestor().extractText(from: url)
+                let result = PlainTextResumeParser().parse(text)
+                document = result.document
+                sourceWarnings = result.warnings
+                if url.pathExtension.lowercased() == "pdf" {
+                    sourceWarnings.append("Read from a PDF, so the layout had to be guessed back. A LaTeX or plain text source gives a cleaner result if you have one.")
+                }
+            }
+            guard let document, !document.tailorableLines.isEmpty else {
+                stage = .failed("No bullet lines were found in \(url.lastPathComponent), so there is nothing to tailor.")
+                return
+            }
             templateURL = url
             session = TailoringSession(suggestions: [])
             stage = .ready

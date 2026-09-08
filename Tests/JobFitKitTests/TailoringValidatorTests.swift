@@ -490,3 +490,75 @@ struct ResumePDFRendererTests {
         #expect(entry.bullets[2].text.hasPrefix("Built a U2-Net"))
     }
 }
+
+@Suite("Plain text resume parsing")
+struct PlainTextResumeParserTests {
+    /// The shape a PDF extraction actually has, taken from a real one.
+    let extracted = """
+    RANI PRASETYO
+    +628123456789 \u{22C4} Sidoarjo, East Java, Indonesia
+    SUMMARY
+    AI Engineer focused on Large Language Model systems and Computer Vision, with hands-on
+    experience designing multi-stage pipelines.
+    TECHNICAL SKILLS
+    Languages ML & Deep Learning Infrastructure WORK EXPERIENCE
+    Python, Swift, C++
+    AI/ML Engineer - Apple Institute for AIML @ UC, Surabaya Apr 2026 - Dec 2026
+    \u{2022} Developed and evaluated AI solutions across computer vision and NLP.
+    \u{2022} Built LLM pipelines with structured outputs.
+    PROJECTS
+    DEWA FX - Algorithmic Gold Trading System
+    \u{2022} Built an algorithmic trading system pairing a gradient-boosting ensemble.
+    """
+
+    func parse() -> PlainTextResumeParser.Result { PlainTextResumeParser().parse(extracted) }
+
+    @Test("name, contact and sections come back")
+    func basics() {
+        let document = parse().document
+        #expect(document.name == "RANI PRASETYO")
+        #expect(document.contactLines.contains("+628123456789"))
+        #expect(document.sections.map(\.title).contains("SUMMARY"))
+    }
+
+    /// The case that matters. A collapsed column layout welds the next heading onto the end of
+    /// a table row, and without recovering it every job lands under the skills section.
+    @Test("a heading welded to the end of a line is recovered and reported")
+    func trailingHeadingRecovered() {
+        let result = parse()
+        #expect(result.document.sections.map(\.title).contains("WORK EXPERIENCE"))
+        #expect(result.warnings.contains { $0.contains("WORK EXPERIENCE") })
+    }
+
+    /// "DEWA FX - Algorithmic Gold Trading System" opens with capitals and is a project, not a
+    /// section. Treating any capitalised opening as a heading turns every project into one.
+    @Test("a capitalised project name is not read as a section heading")
+    func projectNameIsNotAHeading() {
+        #expect(!parse().document.sections.map(\.title).contains("DEWA FX"))
+    }
+
+    @Test("bullets and dates survive")
+    func entriesParsed() {
+        let entries = parse().document.sections.flatMap { section in
+            section.blocks.compactMap { block -> ResumeDocument.Entry? in
+                if case .entry(let entry) = block { return entry }
+                return nil
+            }
+        }
+        #expect(entries.contains { $0.dates == "Apr 2026 - Dec 2026" })
+        #expect(entries.flatMap(\.bullets).count >= 3)
+    }
+
+    /// A sentence broken across lines by the PDF must be rejoined, or half of it becomes its
+    /// own paragraph.
+    @Test("wrapped lines are rejoined")
+    func wrappedLinesRejoined() {
+        let paragraphs = parse().document.sections.flatMap { section in
+            section.blocks.compactMap { block -> String? in
+                if case .paragraph(let text) = block { return text }
+                return nil
+            }
+        }
+        #expect(paragraphs.contains { $0.contains("hands-on experience designing") })
+    }
+}

@@ -94,8 +94,16 @@ if args.count >= 3, args[1] == "--render-pdf" {
 }
 
 if args.count == 3, args[1] == "--parse-resume" {
-    let source = try String(contentsOfFile: args[2], encoding: .utf8)
-    let doc = LaTeXResumeParser().parse(source)
+    let url = URL(fileURLWithPath: args[2])
+    let doc: ResumeDocument
+    if url.pathExtension.lowercased() == "tex" {
+        doc = LaTeXResumeParser().parse(try String(contentsOf: url, encoding: .utf8))
+    } else {
+        let text = try DocumentIngestor().extractText(from: url)
+        let result = PlainTextResumeParser().parse(text)
+        for warning in result.warnings { print("PERINGATAN: \(warning)") }
+        doc = result.document
+    }
     print("NAMA: \(doc.name)")
     for line in doc.contactLines { print("  kontak: \(line)") }
     for section in doc.sections {
