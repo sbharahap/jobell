@@ -88,19 +88,25 @@ final class ReviewModel {
     /// inside its own container, and an index built by the command line outside that container
     /// is invisible to it however identical the code path looks. More to the point, someone who
     /// installs the app has no command line tool at all.
-    func indexDocuments(from folder: URL) async {
+    func indexDocuments(from selection: [URL]) async {
         stage = .loading("Reading your documents…")
         do {
             let embedder = try ContextualEmbedder()
             try await embedder.prepare()
             let store = try KnowledgeStore(url: KnowledgeStore.defaultURL())
             let report = try await KnowledgeIndexer(store: store, embedder: embedder)
-                .ingest(folder: folder)
+                .ingest(files: selection)
             indexedChunks = try store.chunks().count
-            indexMessage = report.skipped.isEmpty
-                ? "Indexed \(report.documents) document\(report.documents == 1 ? "" : "s"), \(indexedChunks) passages."
-                : "Indexed \(report.documents), skipped \(report.skipped.count): "
-                    + report.skipped.map { "\($0.filename) (\($0.reason))" }.joined(separator: "; ")
+            var message = "Indexed \(report.documents) document\(report.documents == 1 ? "" : "s"). \(indexedChunks) passages available."
+            if !report.skipped.isEmpty {
+                // Brief 10: a file that could not be read is named, not dropped in silence.
+                message += " Skipped " + report.skipped
+                    .map { "\($0.filename) (\($0.reason))" }.joined(separator: "; ")
+            }
+            if report.documents == 0 {
+                message = "Nothing was indexed. Supported files are PDF, txt and Markdown."
+            }
+            indexMessage = message
             stage = .ready
         } catch {
             stage = .failed(error.localizedDescription)

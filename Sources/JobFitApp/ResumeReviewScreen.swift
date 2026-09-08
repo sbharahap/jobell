@@ -97,11 +97,11 @@ private struct StartPanel: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("1. Your documents")
                         .font(.headline)
-                    Text("Resume, project write-ups, transcripts. Suggestions may only use facts these contain.")
+                    Text("Resume, project write-ups, transcripts. PDF, text or Markdown, several at a time. Suggestions may only use facts these contain.")
                         .font(.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     HStack {
-                        Button("Choose folder…") { chooseDocuments() }
+                        Button("Add documents…") { chooseDocuments() }
                         if model.indexedChunks > 0 {
                             Label("\(model.indexedChunks) passages ready", systemImage: "checkmark.circle")
                                 .font(.caption).foregroundStyle(.green)
@@ -166,12 +166,16 @@ private struct StartPanel: View {
 
     private func chooseDocuments() {
         let panel = NSOpenPanel()
+        // Files and folders both, and several at once: someone gathering their evidence thinks
+        // in documents, not in directories.
+        panel.canChooseFiles = true
         panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.allowsMultipleSelection = false
-        panel.prompt = "Index"
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        Task { await model.indexDocuments(from: url) }
+        panel.allowsMultipleSelection = true
+        panel.allowedContentTypes = [.pdf, .plainText, UTType(filenameExtension: "md") ?? .plainText]
+        panel.prompt = "Add"
+        panel.message = "Choose your resume, project write-ups and transcripts. You can pick several, or a whole folder."
+        guard panel.runModal() == .OK, !panel.urls.isEmpty else { return }
+        Task { await model.indexDocuments(from: panel.urls) }
     }
 
     private func chooseTemplate() {

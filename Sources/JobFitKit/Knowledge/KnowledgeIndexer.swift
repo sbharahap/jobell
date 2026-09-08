@@ -20,11 +20,17 @@ public struct KnowledgeIndexer {
     }
 
     public func ingest(folder: URL) async throws -> Report {
-        let files = try FileManager.default
-            .contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
-            .filter { DocumentIngestor.supportedExtensions.contains($0.pathExtension.lowercased()) }
-            .sorted { $0.lastPathComponent < $1.lastPathComponent }
+        try await ingest(files: [folder])
+    }
 
+    /// Indexes a mixed selection of files and folders.
+    ///
+    /// Both, because a person choosing documents thinks in files. Folders are expanded so a
+    /// whole directory still works, and indexing is additive: adding a second batch later keeps
+    /// the first, and re-adding the same file replaces its own passages rather than duplicating
+    /// them.
+    public func ingest(files selection: [URL]) async throws -> Report {
+        let files = Self.expand(selection)
         var report = Report()
         let ingestor = DocumentIngestor()
         let chunker = SemanticChunker()
@@ -140,6 +146,28 @@ public struct KnowledgeIndexer {
         }
         if !current.isEmpty { parts.append(current.joined(separator: " ")) }
         return parts.isEmpty ? [text] : parts
+    }
+
+    /// Turns a mixed selection into the list of files worth reading: folders expanded, one
+    /// level deep, and anything unsupported dropped. Sorted so a re-run assigns the same ids.
+    ///
+    /// `nonisolated` because it only reads the filesystem. Inheriting the type's main-actor
+    /// isolation would force every caller onto the main thread for no reason.
+    public nonisolated static func expand(_ selection: [URL]) -> [URL] {
+        var files: [URL] = []
+        for url in selection {
+            var isDirectory: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) else { continue }
+            if isDirectory.boolValue {
+                files.append(contentsOf: (try? FileManager.default.contentsOfDirectory(
+                    at: url, includingPropertiesForKeys: nil)) ?? [])
+            } else {
+                files.append(url)
+            }
+        }
+        return files
+            .filter { DocumentIngestor.supportedExtensions.contains($0.pathExtension.lowercased()) }
+            .sorted { $0.lastPathComponent < $1.lastPathComponent }
     }
 
     /// Slug of the filename, so chunk ids stay stable and readable across re-ingestion.

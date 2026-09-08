@@ -63,12 +63,15 @@ if args.count == 3, args[1] == "--tokens" {
 }
 
 if args.count >= 2, args[1] == "--ingest" {
-    let folder = URL(fileURLWithPath: args.count >= 3 ? args[2] : "datasets/documents")
+    // Every path after the flag: files, folders, or a mix, the same as the app's picker.
+    let selection = args.count >= 3
+        ? args[2...].map { URL(fileURLWithPath: $0) }
+        : [URL(fileURLWithPath: "datasets/documents")]
     let storeURL = KnowledgeStore.defaultURL()
     let embedder = try ContextualEmbedder()
     try await embedder.prepare()
     let store = try await KnowledgeStore(url: storeURL)
-    let report = try await KnowledgeIndexer(store: store, embedder: embedder).ingest(folder: folder)
+    let report = try await KnowledgeIndexer(store: store, embedder: embedder).ingest(files: selection)
     print("documents: \(report.documents)  chunks: \(report.chunks)  embedMS: \(report.embedMS)")
     print("embedding dimension: \(embedder.dimension)  token limit: \(embedder.maximumTokens)")
     print("chunks that hit the token limit: \(report.truncatedChunks)")

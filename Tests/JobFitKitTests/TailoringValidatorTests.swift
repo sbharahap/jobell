@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import JobFitKit
 
@@ -560,5 +561,37 @@ struct PlainTextResumeParserTests {
             }
         }
         #expect(paragraphs.contains { $0.contains("hands-on experience designing") })
+    }
+}
+
+@Suite("Document selection")
+struct DocumentSelectionTests {
+    /// Someone gathering their evidence picks documents, not directories, so both have to work
+    /// and several at once.
+    @Test("files and folders can be mixed in one selection")
+    func mixedSelection() throws {
+        let root = URL(fileURLWithPath: NSTemporaryDirectory())
+            .appendingPathComponent("jobfit-selection-\(UUID().uuidString)")
+        let folder = root.appendingPathComponent("docs")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        try "resume".write(to: folder.appendingPathComponent("a.txt"), atomically: true, encoding: .utf8)
+        try "notes".write(to: root.appendingPathComponent("b.md"), atomically: true, encoding: .utf8)
+        try "junk".write(to: root.appendingPathComponent("c.zip"), atomically: true, encoding: .utf8)
+
+        let expanded = KnowledgeIndexer.expand([folder, root.appendingPathComponent("b.md")])
+        #expect(expanded.map(\.lastPathComponent) == ["a.txt", "b.md"])
+    }
+
+    /// A file type nothing can read is left out rather than failing the whole selection.
+    @Test("unsupported files are dropped, not fatal")
+    func unsupportedDropped() throws {
+        let root = URL(fileURLWithPath: NSTemporaryDirectory())
+            .appendingPathComponent("jobfit-unsupported-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try "x".write(to: root.appendingPathComponent("photo.png"), atomically: true, encoding: .utf8)
+        #expect(KnowledgeIndexer.expand([root]).isEmpty)
     }
 }
