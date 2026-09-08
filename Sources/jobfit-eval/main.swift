@@ -76,6 +76,17 @@ if args.count >= 2, args[1] == "--ingest" {
     exit(0)
 }
 
+if args.count == 3, args[1] == "--slots" {
+    let source = try String(contentsOfFile: args[2], encoding: .utf8)
+    let template = ResumeTemplate(id: "user", rawSource: source)
+    let slots = template.slots()
+    print("slot yang bisa diganti: \(slots.count)")
+    for slot in slots {
+        print("  [\(slot.id)] \(slot.text.prefix(90))")
+    }
+    exit(0)
+}
+
 if args.count >= 3, args[1] == "--tailor" {
     // Reads JSON on stdin: {"requirements": [...], "lines": [...]}, writes every suggestion
     // including the ones the validator threw out, because that count is the measurement.

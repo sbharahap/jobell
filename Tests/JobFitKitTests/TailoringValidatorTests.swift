@@ -288,3 +288,52 @@ struct ExportGatingTests {
         #expect(s.finalText == "the original")
     }
 }
+
+@Suite("Bare item templates")
+struct BareItemTemplateTests {
+    /// The style the first real resume used. Supporting only `\resumeItem{...}` found zero
+    /// slots in it, which would have made export silently do nothing.
+    let source = """
+    \\begin{rSection}{PROJECTS}
+    \\textbf{AGARSCOPE}
+     \\begin{itemize}
+        \\itemsep -3pt {}
+        \\item Collaborated with a PhD microbiologist to validate a colony-counting pipeline.
+        \\item Built a U\\textsuperscript{2}-Net segmentation stage (99.5\\% Dice).
+     \\end{itemize}
+    \\end{rSection}
+    """
+
+    @Test("items without braces are found")
+    func bareItemsFound() {
+        let slots = ResumeTemplate(id: "t", rawSource: source).slots()
+        #expect(slots.count == 2)
+        #expect(slots[0].text == "Collaborated with a PhD microbiologist to validate a colony-counting pipeline.")
+        #expect(slots[1].text.hasPrefix("Built a U\\textsuperscript{2}-Net"))
+    }
+
+    /// `\itemsep` begins with the same letters as `\item` and is spacing, not content.
+    @Test("itemsep is not mistaken for an entry")
+    func itemsepIgnored() {
+        let slots = ResumeTemplate(id: "t", rawSource: source).slots()
+        #expect(!slots.contains { $0.text.contains("-3pt") })
+    }
+
+    /// The range must stop before the newline, or a substitution swallows the break and glues
+    /// the next entry onto the end of this one.
+    @Test("substitution keeps the entries separate")
+    func substitutionKeepsStructure() {
+        let template = ResumeTemplate(id: "t", rawSource: source)
+        let slots = template.slots()
+        var suggestion = Suggestion(
+            id: "s1", anchorRange: AnchorRange(location: 0, length: 1, slotID: slots[0].id),
+            originalText: slots[0].text, proposedText: "Validated a colony-counting pipeline with a microbiologist.",
+            reason: "", evidenceIds: ["c1"]
+        )
+        suggestion.apply(.accepted)
+        let rendered = PDFExporter().render(template: template, suggestions: [suggestion])
+        #expect(rendered.contains("\\item Validated a colony-counting pipeline"))
+        #expect(rendered.contains("\\item Built a U\\textsuperscript{2}-Net"))
+        #expect(rendered.contains("\\end{itemize}"))
+    }
+}
