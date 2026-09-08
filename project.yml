@@ -32,6 +32,11 @@ targets:
         INFOPLIST_KEY_NSHumanReadableCopyright: ""
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
+    # Without an explicit scheme, Xcode invents one per user on first open and it is not shared,
+    # so a fresh clone has nothing to press Run on.
+    scheme:
+      testTargets: []
+      configVariants: []
     entitlements:
       path: Sources/JobFitApp/JobFit.entitlements
       properties:

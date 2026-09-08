@@ -16,17 +16,17 @@ struct ResumeReviewScreen: View {
         NavigationStack {
             Group {
                 switch model.stage {
-                case .empty:
+                case .setup:
                     ScrollView { StartPanel(model: model) }
-                case .loading(let message):
+                case .working(let message):
                     VStack(spacing: 12) {
                         ProgressView()
                         Text(message).foregroundStyle(.secondary)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 case .failed(let message):
-                    FailurePanel(message: message) { model.stage = .empty }
-                case .ready:
+                    FailurePanel(message: message) { model.stage = .setup }
+                case .reviewing:
                     reviewLayout
                 }
             }
@@ -47,6 +47,15 @@ struct ResumeReviewScreen: View {
 
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
+        ToolbarItem(placement: .navigation) {
+            if case .reviewing = model.stage {
+                Button {
+                    model.stage = .setup
+                } label: {
+                    Label("Back to setup", systemImage: "chevron.left")
+                }
+            }
+        }
         ToolbarItem(placement: .status) {
             if model.totalCount > 0 {
                 Text("\(model.reviewedCount) of \(model.totalCount) reviewed")
@@ -187,8 +196,9 @@ private struct StartPanel: View {
         ]
         panel.allowsMultipleSelection = false
         guard panel.runModal() == .OK, let url = panel.url else { return }
+        // No stage override here: loadTemplate decides, so a failure is not overwritten by a
+        // caller that assumes it worked.
         model.loadTemplate(url)
-        model.stage = .empty
     }
 }
 

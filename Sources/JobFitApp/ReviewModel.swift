@@ -9,14 +9,20 @@ import Observation
 @MainActor
 @Observable
 final class ReviewModel {
+    /// Setup and review are separate phases, and naming them separately matters.
+    ///
+    /// An earlier version used one "ready" for both, so adding documents or choosing a resume
+    /// threw the user straight into an empty review screen with nothing to review.
     enum Stage {
-        case empty
-        case loading(String)
-        case ready
+        /// Choosing documents, a resume, and the requirements.
+        case setup
+        case working(String)
         case failed(String)
+        /// Suggestions exist and are being decided.
+        case reviewing
     }
 
-    var stage: Stage = .empty
+    var stage: Stage = .setup
     var document: ResumeDocument?
     var session = TailoringSession(suggestions: [])
     var templateURL: URL?
@@ -76,7 +82,8 @@ final class ReviewModel {
             let bullets = document.tailorableLines.count
             let source = url.pathExtension.lowercased() == "tex" ? "LaTeX source" : "extracted text"
             sourceSummary = "Read \(sections) section\(sections == 1 ? "" : "s") and \(bullets) editable line\(bullets == 1 ? "" : "s") from the \(source)."
-            stage = .ready
+            // Stays on the form: the requirements are still to come.
+            stage = .setup
         } catch {
             stage = .failed("Could not read \(url.lastPathComponent): \(error.localizedDescription)")
         }
@@ -89,7 +96,7 @@ final class ReviewModel {
     /// is invisible to it however identical the code path looks. More to the point, someone who
     /// installs the app has no command line tool at all.
     func indexDocuments(from selection: [URL]) async {
-        stage = .loading("Reading your documents…")
+        stage = .working("Reading your documents…")
         do {
             let embedder = try ContextualEmbedder()
             try await embedder.prepare()
@@ -107,7 +114,7 @@ final class ReviewModel {
                 message = "Nothing was indexed. Supported files are PDF, txt and Markdown."
             }
             indexMessage = message
-            stage = .ready
+            stage = .setup
         } catch {
             stage = .failed(error.localizedDescription)
         }
@@ -124,7 +131,7 @@ final class ReviewModel {
             stage = .failed("No bullet lines were found in that resume, so there is nothing to tailor.")
             return
         }
-        stage = .loading("Reading your documents and drafting suggestions…")
+        stage = .working("Drafting suggestions from your documents…")
         do {
             let embedder = try ContextualEmbedder()
             try await embedder.prepare()
@@ -140,7 +147,8 @@ final class ReviewModel {
                 against: candidates
             )
             session = outcome.session
-            stage = .ready
+            // The only transition into review, and only once there is something to review.
+            stage = .reviewing
         } catch {
             // Brief 10: say what went wrong rather than showing an empty list that looks like
             // "no suggestions".
