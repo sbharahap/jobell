@@ -20,7 +20,7 @@
 {"skill": "Flask", "classification": "notEvidenced", "source": "catalogue", "notes": "", "labeled_at": "2026-09-07T09:32:50.686173+00:00"}
 {"skill": "Flutter", "classification": "notEvidenced", "source": "catalogue", "notes": "", "labeled_at": "2026-09-07T09:32:46.553119+00:00"}
 {"skill": "GCP", "classification": "notEvidenced", "source": "catalogue", "notes": "", "labeled_at": "2026-09-07T09:32:14.952949+00:00"}
-{"skill": "Git", "classification": "notEvidenced", "source": "catalogue", "notes": "", "labeled_at": "2026-09-07T09:31:29.396057+00:00"}
+{"skill": "Git", "classification": "evidenced", "source": "catalogue", "notes": "confirmed by the user: resume lists Git / GitHub and the skill is theirs", "labeled_at": "2026-09-07T09:31:29.396057+00:00"}
 {"skill": "Go", "classification": "notEvidenced", "source": "catalogue", "notes": "", "labeled_at": "2026-09-07T09:31:36.696208+00:00"}
 {"skill": "Golang", "classification": "notEvidenced", "source": "catalogue", "notes": "", "labeled_at": "2026-09-07T09:31:59.302114+00:00"}
 {"skill": "HTML", "classification": "notEvidenced", "source": "catalogue", "notes": "", "labeled_at": "2026-09-07T09:32:46.969911+00:00"}
@@ -50,7 +50,7 @@
 {"skill": "React", "classification": "notEvidenced", "source": "catalogue", "notes": "", "labeled_at": "2026-09-07T09:32:43.537002+00:00"}
 {"skill": "React Native", "classification": "notEvidenced", "source": "catalogue", "notes": "", "labeled_at": "2026-09-07T09:32:54.686176+00:00"}
 {"skill": "Ruby", "classification": "notEvidenced", "source": "catalogue", "notes": "", "labeled_at": "2026-09-07T09:32:03.719666+00:00"}
-{"skill": "Rust", "classification": "notEvidenced", "source": "catalogue", "notes": "", "labeled_at": "2026-09-07T09:32:09.405223+00:00"}
+{"skill": "Rust", "classification": "evidenced", "source": "catalogue", "notes": "User's decision: the portfolio says 'we utilize Rust', so by the document criterion this counts. The work itself was a teammate's. Kept as a record that a collective 'we' cannot be attributed by any model, which is why phase 4 has to flag suggestions sourced from such sentences.", "labeled_at": "2026-09-07T09:32:09.405223+00:00"}
 {"skill": "SQL", "classification": "evidenced", "source": "catalogue", "notes": "", "labeled_at": "2026-09-07T09:31:38.131371+00:00"}
 {"skill": "Scala", "classification": "notEvidenced", "source": "catalogue", "notes": "", "labeled_at": "2026-09-07T09:32:04.452782+00:00"}
 {"skill": "Scrum", "classification": "notEvidenced", "source": "catalogue", "notes": "", "labeled_at": "2026-09-07T09:31:35.247969+00:00"}

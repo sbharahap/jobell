@@ -51,6 +51,16 @@ extension SkillVocabulary {
               aliases: ["vector database", "vectordb", "vector databases", "similarity search"],
               narrower: ["ChromaDB", "pgvector", "FAISS", "cosine similarity"],
               related: ["embedding", "index", "vector"]),
+        // Added from an observed failure, which is how this list is meant to grow. The model
+        // found the right evidence for "recommendation systems" (a face-shape classifier that
+        // recommends eyewear) and the validator threw it out, because with no entry here the
+        // check falls back to hunting for that exact phrase and the documents say
+        // "personalized recommendations" instead.
+        Entry(canonical: "Recommendation Systems",
+              aliases: ["recommender system", "recommendation system", "recommendations"],
+              narrower: ["collaborative filtering", "content-based", "personalized recommendations",
+                         "ranking", "recommends"],
+              related: ["classification", "matching", "personalized"]),
         Entry(canonical: "Time Series Forecasting",
               aliases: ["time-series", "time series", "forecasting", "time-series modeling"],
               narrower: ["ARIMA", "LSTM", "seasonality", "backtest", "XAUUSD"],

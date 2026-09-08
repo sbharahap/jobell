@@ -198,6 +198,17 @@ Requirements you mark as not shown become set C, the test that guards the star f
 false `evidenced` there is a skill resume tailoring could write into a resume you then have to
 defend in an interview, which is why brief 7.2 makes it zero rather than a target.
 
+### A limit no model can fix
+
+A portfolio saying "**we** utilize Rust" does not say who in that "we" wrote the Rust. The
+information is not in the text, so no amount of model capability recovers it, and the first real
+run produced exactly this case: a skill correctly read off the documents that belonged to a
+teammate.
+
+Phase 4 therefore has to treat it structurally. A resume suggestion whose evidence comes from a
+sentence written in the collective voice must be flagged and confirmed before it reaches a draft.
+That is detectable in the chunk text deterministically, and it closes a gap the model cannot.
+
 ## Language
 
 The on-device model reads 23 languages and Indonesian is not one of them. It does not answer
