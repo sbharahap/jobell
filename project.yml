@@ -9,19 +9,35 @@ options:
   createIntermediateGroups: true
 
 targets:
+  # A real framework target rather than the app compiling the library's files directly.
+  #
+  # Compiling them in worked, but made `import JobFitKit` a compile error, and that import is
+  # the natural thing for a person or for Xcode's own fix-it to add back. It did come back, and
+  # the build broke. A framework makes the import correct, so nothing has to remember not to
+  # write it.
+  #
+  # Not a local Swift package: the package would sit in the directory holding the .xcodeproj,
+  # and Xcode could then build the app but never run it.
+  JobFitKit:
+    type: framework
+    platform: macOS
+    sources:
+      - path: Sources/JobFitKit
+    settings:
+      base:
+        PRODUCT_NAME: JobFitKit
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "6.0"
+        DEFINES_MODULE: YES
+
   JobFit:
     type: application
     platform: macOS
-    # The library sources are compiled straight into the app rather than referenced as a local
-    # Swift package. The package sits in the same directory as the project, so the reference
-    # read `XCLocalSwiftPackageReference "."`, and Xcode had to treat the folder holding the
-    # .xcodeproj as a package at the same time. Build succeeded and Run did nothing.
-    #
-    # The SwiftPM package is untouched and still builds the tests and the command line tool. It
-    # is the same source either way.
     sources:
       - path: Sources/JobFitApp
-      - path: Sources/JobFitKit
+    dependencies:
+      - target: JobFitKit
+        embed: true
     settings:
       base:
         # Hardened runtime is off. It is only needed for notarised distribution, and combined
