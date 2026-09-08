@@ -739,3 +739,45 @@ struct OtherResumeTests {
         }
     }
 }
+
+@Suite("Links and layout")
+struct LinkAndLayoutTests {
+    let source = """
+    \\begin{rSection}{PROJECTS}
+    \\textbf{AGARSCOPE - Colony Counting} \\href{https://drive.google.com/x}{(More Info)}
+     \\begin{itemize}
+        \\item Built a U2-Net segmentation stage \\href{https://example.com/paper}{(Paper)}.
+     \\end{itemize}
+    \\end{rSection}
+    """
+
+    /// A link that survives only as underlined text is decoration. A reviewer has to be able to
+    /// open the project, so the url is carried as data rather than flattened away.
+    @Test("hrefs survive parsing as label and url")
+    func linksParsed() {
+        let document = LaTeXResumeParser().parse(source)
+        guard case .entry(let entry) = document.sections[0].blocks[0] else {
+            Issue.record("expected an entry"); return
+        }
+        #expect(entry.headingLinks == [.init(label: "(More Info)", url: "https://drive.google.com/x")])
+        #expect(entry.bullets[0].links.first?.url == "https://example.com/paper")
+        // The label stays in the text; only the url is lifted out.
+        #expect(entry.heading.contains("(More Info)"))
+    }
+
+    /// The point of carrying them: they have to be clickable in the finished document.
+    @Test("links become clickable areas in the PDF")
+    func linksBecomeAnnotations() throws {
+        let document = LaTeXResumeParser().parse(source)
+        let data = try ResumePDFRenderer().render(document)
+        // A PDF with link annotations carries the target urls in its object stream.
+        let text = String(decoding: data, as: UTF8.self)
+        #expect(text.contains("drive.google.com") || text.contains("example.com"))
+    }
+
+    @Test("a mailto link keeps only the address")
+    func mailtoStripped() {
+        let links = LaTeXResumeParser.links(in: "\\href{mailto:a@b.com}{a@b.com}")
+        #expect(links.first?.url == "a@b.com")
+    }
+}

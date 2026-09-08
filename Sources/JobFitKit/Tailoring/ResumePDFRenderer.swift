@@ -87,6 +87,8 @@ public struct ResumePDFRenderer: Sendable {
     /// underline, because an underline would only span the words: a section rule runs the width
     /// of the text column.
     static let sectionRuleKey = NSAttributedString.Key("JobFitSectionRule")
+    /// Marks a run whose rect becomes a clickable area in the finished PDF.
+    static let linkURLKey = NSAttributedString.Key("JobFitLinkURL")
 
     static func font(_ size: CGFloat, bold: Bool = false) -> CTFont {
         // Helvetica is present on every Apple platform and is one of the families parsers are
@@ -100,36 +102,83 @@ public struct ResumePDFRenderer: Sendable {
         spacingBefore: CGFloat = 0,
         firstLineIndent: CGFloat = 0,
         headIndent: CGFloat = 0,
-        rightTabAt: CGFloat? = nil
+        rightTabAt: CGFloat? = nil,
+        justified: Bool = false
     ) -> CTParagraphStyle {
-        var settings: [CTParagraphStyleSetting] = []
-        var minLine = leading, maxLine = leading, before = spacingBefore
-        var first = firstLineIndent, head = headIndent
+        // CoreText keeps the setting pointers until CTParagraphStyleCreate reads them, so the
+        // values have to live in storage that outlives every append, not in locals whose
+        // addresses only survive the init call.
+        let floats = UnsafeMutablePointer<CGFloat>.allocate(capacity: 5)
+        defer { floats.deallocate() }
+        floats[0] = leading          // minimumLineHeight
+        floats[1] = leading          // maximumLineHeight
+        floats[2] = spacingBefore    // paragraphSpacingBefore
+        floats[3] = firstLineIndent  // firstLineHeadIndent
+        floats[4] = headIndent       // headIndent
 
-        withUnsafeBytes(of: &minLine) { _ in }
-        settings.append(CTParagraphStyleSetting(
-            spec: .minimumLineHeight, valueSize: MemoryLayout<CGFloat>.size, value: &minLine))
-        settings.append(CTParagraphStyleSetting(
-            spec: .maximumLineHeight, valueSize: MemoryLayout<CGFloat>.size, value: &maxLine))
-        settings.append(CTParagraphStyleSetting(
-            spec: .paragraphSpacingBefore, valueSize: MemoryLayout<CGFloat>.size, value: &before))
-        settings.append(CTParagraphStyleSetting(
-            spec: .firstLineHeadIndent, valueSize: MemoryLayout<CGFloat>.size, value: &first))
-        settings.append(CTParagraphStyleSetting(
-            spec: .headIndent, valueSize: MemoryLayout<CGFloat>.size, value: &head))
+        var settings: [CTParagraphStyleSetting] = [
+            CTParagraphStyleSetting(
+                spec: .minimumLineHeight, valueSize: MemoryLayout<CGFloat>.size, value: floats + 0),
+            CTParagraphStyleSetting(
+                spec: .maximumLineHeight, valueSize: MemoryLayout<CGFloat>.size, value: floats + 1),
+            CTParagraphStyleSetting(
+                spec: .paragraphSpacingBefore, valueSize: MemoryLayout<CGFloat>.size, value: floats + 2),
+            CTParagraphStyleSetting(
+                spec: .firstLineHeadIndent, valueSize: MemoryLayout<CGFloat>.size, value: floats + 3),
+            CTParagraphStyleSetting(
+                spec: .headIndent, valueSize: MemoryLayout<CGFloat>.size, value: floats + 4),
+        ]
 
-        var tabs: CFArray?
+        // Justified body text is what makes a column of prose read as a set page rather than a
+        // ragged edge. CoreText leaves the last line flush left, which is right: stretching a
+        // few closing words across the whole measure looks broken.
+        let alignmentBox = UnsafeMutablePointer<CTTextAlignment>.allocate(capacity: 1)
+        defer { alignmentBox.deallocate() }
+        alignmentBox.initialize(to: justified ? .justified : .natural)
+        settings.append(CTParagraphStyleSetting(
+            spec: .alignment, valueSize: MemoryLayout<CTTextAlignment>.size, value: alignmentBox))
+
+        let tabsBox = UnsafeMutablePointer<CFArray?>.allocate(capacity: 1)
+        tabsBox.initialize(to: nil)
+        defer {
+            tabsBox.deinitialize(count: 1)
+            tabsBox.deallocate()
+        }
         if let position = rightTabAt {
             // A right tab stop puts the dates at the margin while keeping heading and date in
             // one paragraph, so the text stream stays linear.
             let stop = CTTextTabCreate(.right, Double(position), nil)
-            tabs = [stop] as CFArray
-        }
-        if var tabs {
+            tabsBox.pointee = [stop] as CFArray
             settings.append(CTParagraphStyleSetting(
-                spec: .tabStops, valueSize: MemoryLayout<CFArray>.size, value: &tabs))
+                spec: .tabStops, valueSize: MemoryLayout<CFArray>.size, value: tabsBox))
         }
         return CTParagraphStyleCreate(settings, settings.count)
+    }
+
+    /// Builds one line, marking any link labels inside it so the drawing pass can turn their
+    /// rects into clickable areas.
+    static func decorated(
+        _ text: String,
+        links: [ResumeDocument.Link],
+        font: CTFont,
+        paragraph: CTParagraphStyle,
+        style: Style,
+        newline: Bool = true
+    ) -> NSAttributedString {
+        let out = NSMutableAttributedString(string: text + (newline ? "\n" : ""), attributes: [
+            kCTFontAttributeName as NSAttributedString.Key: font,
+            kCTParagraphStyleAttributeName as NSAttributedString.Key: paragraph,
+        ])
+        for link in links {
+            let range = (out.string as NSString).range(of: link.label)
+            guard range.location != NSNotFound else { continue }
+            out.addAttributes([
+                linkURLKey: link.url,
+                kCTForegroundColorAttributeName as NSAttributedString.Key:
+                    CGColor(red: 0.13, green: 0.32, blue: 0.60, alpha: 1),
+            ], range: range)
+        }
+        return out
     }
 
     static func attributedResume(_ document: ResumeDocument, style: Style) -> NSAttributedString {
@@ -167,21 +216,31 @@ public struct ResumePDFRenderer: Sendable {
                     kCTParagraphStyleAttributeName as NSAttributedString.Key:
                         paragraphStyle(leading: leading * 1.05, spacingBefore: style.sectionSpacing),
                     // Letterspacing is what separates a heading from bold body text at this size.
-                    kCTKernAttributeName as NSAttributedString.Key: style.bodySize * 0.14,
+                    kCTKernAttributeName as NSAttributedString.Key: style.bodySize * 0.11,
                     sectionRuleKey: true,
                 ])
+            // Kerning applies after every character including the last, which leaves a gap on
+            // the right that made the heading look off-centre against the rule below it.
+            heading.removeAttribute(
+                kCTKernAttributeName as NSAttributedString.Key,
+                range: NSRange(location: heading.length - 2, length: 2))
             out.append(heading)
 
             for block in section.blocks {
                 switch block {
                 case .paragraph(let text):
                     append(text, font: font(style.bodySize),
-                           paragraph: paragraphStyle(leading: leading, spacingBefore: 2))
+                           paragraph: paragraphStyle(leading: leading, spacingBefore: 2, justified: true))
 
                 case .labelled(let label, let value):
                     // Label and value in one paragraph, so they cannot be separated in the
                     // text stream the way a two-column table separates them.
-                    let paragraph = paragraphStyle(leading: leading, spacingBefore: 1, headIndent: 8)
+                    // A hanging indent so a wrapped value lines up under the first one instead
+                    // of returning to the margin, which is what made the skills block look
+                    // like unrelated fragments.
+                    let paragraph = paragraphStyle(
+                        leading: leading, spacingBefore: 1.5,
+                        headIndent: style.bodySize * 5.2, justified: true)
                     let line = NSMutableAttributedString(
                         string: label + ": ",
                         attributes: [
@@ -202,12 +261,10 @@ public struct ResumePDFRenderer: Sendable {
                         let paragraph = paragraphStyle(
                             leading: leading, spacingBefore: style.sectionSpacing * 0.55,
                             rightTabAt: width)
-                        let heading = NSMutableAttributedString(
-                            string: entry.heading,
-                            attributes: [
-                                kCTFontAttributeName as NSAttributedString.Key: font(style.bodySize * 1.02, bold: true),
-                                kCTParagraphStyleAttributeName as NSAttributedString.Key: paragraph,
-                            ])
+                        let heading = NSMutableAttributedString(attributedString: decorated(
+                            entry.heading, links: entry.headingLinks,
+                            font: font(style.bodySize * 1.02, bold: true),
+                            paragraph: paragraph, style: style, newline: false))
                         if let dates = entry.dates {
                             heading.append(NSAttributedString(string: "\t" + dates, attributes: [
                                 kCTFontAttributeName as NSAttributedString.Key: font(style.bodySize * 0.92),
@@ -225,10 +282,12 @@ public struct ResumePDFRenderer: Sendable {
                     for bullet in entry.bullets {
                         // A real bullet character and a hanging indent. Parsers handle "\u{2022} "
                         // as a list marker; a drawn shape would be invisible to them.
-                        append("\u{2022}  " + bullet.text,
-                               font: font(style.bodySize),
-                               paragraph: paragraphStyle(leading: leading, spacingBefore: 1.5,
-                                                         headIndent: style.bodySize * 1.45))
+                        let bulletParagraph = paragraphStyle(
+                            leading: leading, spacingBefore: 1.5,
+                            headIndent: style.bodySize * 1.45, justified: true)
+                        out.append(decorated(
+                            "\u{2022}  " + bullet.text, links: bullet.links,
+                            font: font(style.bodySize), paragraph: bulletParagraph, style: style))
                     }
                 }
             }
@@ -272,8 +331,11 @@ public struct ResumePDFRenderer: Sendable {
         CTFrameGetLineOrigins(frame, CFRange(location: 0, length: 0), &origins)
 
         context.saveGState()
-        context.setStrokeColor(CGColor(gray: 0.72, alpha: 1))
-        context.setLineWidth(0.5)
+        // Darker and thicker than the first attempt, which was a 0.5pt line at 28% grey and
+        // effectively invisible on screen, and set further below the baseline so it reads as a
+        // rule under the heading rather than an underline touching it.
+        context.setStrokeColor(CGColor(gray: 0.45, alpha: 1))
+        context.setLineWidth(0.7)
         for (index, line) in lines.enumerated() {
             let range = CTLineGetStringRange(line)
             guard range.length > 0, range.location < attributed.length else { continue }
@@ -281,12 +343,48 @@ public struct ResumePDFRenderer: Sendable {
             else { continue }
             var descent: CGFloat = 0
             _ = CTLineGetTypographicBounds(line, nil, &descent, nil)
-            let y = origins[index].y - descent - 2
+            let y = (origins[index].y - descent - 3.5).rounded() + 0.5
             context.move(to: CGPoint(x: bounds.minX, y: y))
             context.addLine(to: CGPoint(x: bounds.maxX, y: y))
         }
         context.strokePath()
         context.restoreGState()
+    }
+
+    /// Turns marked link runs into clickable areas in the finished PDF.
+    ///
+    /// Rects come from the laid-out runs rather than being estimated, so a link stays on its
+    /// words when the tightening ladder changes sizes or a line wraps differently.
+    static func addLinkAnnotations(
+        _ frame: CTFrame, in context: CGContext, attributed: NSAttributedString
+    ) {
+        guard let lines = CTFrameGetLines(frame) as? [CTLine], !lines.isEmpty else { return }
+        var origins = [CGPoint](repeating: .zero, count: lines.count)
+        CTFrameGetLineOrigins(frame, CFRange(location: 0, length: 0), &origins)
+
+        for (lineIndex, line) in lines.enumerated() {
+            guard let runs = CTLineGetGlyphRuns(line) as? [CTRun] else { continue }
+            var ascent: CGFloat = 0, descent: CGFloat = 0
+            _ = CTLineGetTypographicBounds(line, &ascent, &descent, nil)
+
+            for run in runs {
+                let attributes = CTRunGetAttributes(run) as NSDictionary
+                guard let url = attributes[linkURLKey] as? String,
+                      let target = URL(string: url) else { continue }
+                let range = CTRunGetStringRange(run)
+                var offset: CGFloat = 0
+                let start = CTLineGetOffsetForStringIndex(line, range.location, &offset)
+                let end = CTLineGetOffsetForStringIndex(
+                    line, range.location + range.length, nil)
+                let rect = CGRect(
+                    x: origins[lineIndex].x + start,
+                    y: origins[lineIndex].y - descent,
+                    width: end - start,
+                    height: ascent + descent)
+                context.setURL(target as CFURL, for: rect)
+            }
+        }
+        _ = attributed
     }
 
     static func pdf(_ attributed: NSAttributedString, style: Style) -> Data {
@@ -306,6 +404,7 @@ public struct ResumePDFRenderer: Sendable {
             let frame = CTFramesetterCreateFrame(framesetter, CFRange(location: start, length: 0), path, nil)
             CTFrameDraw(frame, context)
             drawSectionRules(frame, in: context, bounds: bounds, attributed: attributed)
+            addLinkAnnotations(frame, in: context, attributed: attributed)
             let visible = CTFrameGetVisibleStringRange(frame)
             context.endPDFPage()
             if visible.length == 0 { break }

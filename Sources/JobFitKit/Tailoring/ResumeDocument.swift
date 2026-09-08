@@ -44,6 +44,7 @@ public struct ResumeDocument: Codable, Sendable {
 
     public struct Entry: Codable, Sendable {
         public var heading: String
+        public var headingLinks: [Link] = []
         /// Employer, institution, or a parenthetical note.
         public var subheading: String?
         /// Rendered right-aligned on the heading line, and emitted after the heading in the
@@ -51,11 +52,33 @@ public struct ResumeDocument: Codable, Sendable {
         public var dates: String?
         public var bullets: [Bullet]
 
-        public init(heading: String, subheading: String? = nil, dates: String? = nil, bullets: [Bullet]) {
+        public init(
+            heading: String,
+            headingLinks: [Link] = [],
+            subheading: String? = nil,
+            dates: String? = nil,
+            bullets: [Bullet]
+        ) {
             self.heading = heading
+            self.headingLinks = headingLinks
             self.subheading = subheading
             self.dates = dates
             self.bullets = bullets
+        }
+    }
+
+    /// A clickable label inside a line: "(More Info)", "(Certificate)".
+    ///
+    /// Carried through as data rather than flattened into the text, because a link that is only
+    /// underlined blue is decoration. A reviewer who wants to see the project has to be able to
+    /// click it, and an applicant tracking system reads the label either way.
+    public struct Link: Codable, Sendable, Equatable {
+        public var label: String
+        public var url: String
+
+        public init(label: String, url: String) {
+            self.label = label
+            self.url = url
         }
     }
 
@@ -64,10 +87,12 @@ public struct ResumeDocument: Codable, Sendable {
     public struct Bullet: Codable, Sendable {
         public var slotID: String
         public var text: String
+        public var links: [Link]
 
-        public init(slotID: String, text: String) {
+        public init(slotID: String, text: String, links: [Link] = []) {
             self.slotID = slotID
             self.text = text
+            self.links = links
         }
     }
 

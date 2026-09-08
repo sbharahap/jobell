@@ -1,4 +1,5 @@
 import SwiftUI
+import JobFitKit
 
 /// The whole resume, with the lines that carry a suggestion marked according to what the user
 /// has decided about them (brief 16.1, 19 part D).
@@ -51,7 +52,7 @@ struct DocumentPane: View {
         case .paragraph(let text):
             Text(text).font(.callout)
         case .labelled(let label, let value):
-            (Text(label + ": ").font(.callout.weight(.semibold)) + Text(value).font(.callout))
+            Text(labelledText(label: label, value: value)).font(.callout)
         case .entry(let entry):
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline) {
@@ -70,6 +71,14 @@ struct DocumentPane: View {
             }
             .padding(.top, 4)
         }
+    }
+
+    /// Renders "label: value" with the label emphasised, as one `AttributedString` so the run
+    /// stays a single `Text` (concatenating two `Text` with `+` is deprecated).
+    private func labelledText(label: String, value: String) -> AttributedString {
+        var prefix = AttributedString("\(label): ")
+        prefix.font = .callout.weight(.semibold)
+        return prefix + AttributedString(value)
     }
 
     private func bulletView(_ bullet: ResumeDocument.Bullet) -> some View {

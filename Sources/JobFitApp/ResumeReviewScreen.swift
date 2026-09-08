@@ -1,5 +1,6 @@
 import SwiftUI
 import UniformTypeIdentifiers
+import JobFitKit
 
 /// The review screen from brief 16.1 and 19: the whole resume in the middle, suggestions as
 /// cards down the right in the order they appear in the document.

@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import JobFitKit
 
 /// State for the resume review screen.
 ///

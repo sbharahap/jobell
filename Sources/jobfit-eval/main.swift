@@ -70,7 +70,7 @@ if args.count >= 2, args[1] == "--ingest" {
     let storeURL = KnowledgeStore.defaultURL()
     let embedder = try ContextualEmbedder()
     try await embedder.prepare()
-    let store = try await KnowledgeStore(url: storeURL)
+    let store = try KnowledgeStore(url: storeURL)
     let report = try await KnowledgeIndexer(store: store, embedder: embedder).ingest(files: selection)
     print("documents: \(report.documents)  chunks: \(report.chunks)  embedMS: \(report.embedMS)")
     print("embedding dimension: \(embedder.dimension)  token limit: \(embedder.maximumTokens)")
@@ -151,8 +151,8 @@ if args.count >= 3, args[1] == "--tailor" {
     // including the ones the validator threw out, because that count is the measurement.
     let embedder = try ContextualEmbedder()
     try await embedder.prepare()
-    let store = try await KnowledgeStore(url: KnowledgeStore.defaultURL())
-    let candidates = try await store.candidates()
+    let store = try KnowledgeStore(url: KnowledgeStore.defaultURL())
+    let candidates = try store.candidates()
 
     struct TailorInput: Codable { let requirements: [String]; let lines: [String] }
     var raw = ""
@@ -182,8 +182,8 @@ if args.count >= 3, args[1] == "--judge" {
     // Reads one requirement per line on stdin, writes one judged result per line.
     let embedder = try ContextualEmbedder()
     try await embedder.prepare()
-    let store = try await KnowledgeStore(url: KnowledgeStore.defaultURL())
-    let candidates = try await store.candidates()
+    let store = try KnowledgeStore(url: KnowledgeStore.defaultURL())
+    let candidates = try store.candidates()
     let matcher = SkillMatcher(embedder: embedder)
 
     var skills: [String] = []
@@ -225,12 +225,12 @@ if args.count >= 3, args[1] == "--judge" {
 
 if args.count >= 2, args[1] == "--export-chunks" {
     let out = URL(fileURLWithPath: args.count >= 3 ? args[2] : "datasets/retrieval/chunks.json")
-    let store = try await KnowledgeStore(url: KnowledgeStore.defaultURL())
+    let store = try KnowledgeStore(url: KnowledgeStore.defaultURL())
     struct ExportedChunk: Codable {
         let id: String, document: String, sectionLabel: String, text: String
         let pageNumber: Int?, order: Int
     }
-    let chunks = try await store.chunks().map {
+    let chunks = try store.chunks().map {
         ExportedChunk(
             id: $0.id, document: $0.document?.filename ?? "unknown",
             sectionLabel: $0.sectionLabel, text: $0.text,
@@ -255,8 +255,8 @@ if args.count >= 3, args[1] == "--retrieve" {
     let weight = args.count >= 4 ? (Double(args[3]) ?? 0.7) : 0.7
     let embedder = try ContextualEmbedder()
     try await embedder.prepare()
-    let store = try await KnowledgeStore(url: KnowledgeStore.defaultURL())
-    let candidates = try await store.candidates()
+    let store = try KnowledgeStore(url: KnowledgeStore.defaultURL())
+    let candidates = try store.candidates()
     let search = HybridSearch(semanticWeight: weight)
 
     struct Ranked: Codable { let query: String; let hits: [EvidenceHit] }
@@ -281,8 +281,8 @@ if args.count >= 3, args[1] == "--search" {
     let query = args[2]
     let embedder = try ContextualEmbedder()
     try await embedder.prepare()
-    let store = try await KnowledgeStore(url: KnowledgeStore.defaultURL())
-    let candidates = try await store.candidates()
+    let store = try KnowledgeStore(url: KnowledgeStore.defaultURL())
+    let candidates = try store.candidates()
     let hits = HybridSearch().search(
         query: query, queryEmbedding: try embedder.embed(query), in: candidates, limit: 5
     )

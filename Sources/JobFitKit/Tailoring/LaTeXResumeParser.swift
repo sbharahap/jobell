@@ -79,6 +79,7 @@ public struct LaTeXResumeParser: Sendable {
         }
 
         var pendingHeading: String?
+        var pendingHeadingLinks: [ResumeDocument.Link] = []
         var pendingSubheading: String?
         var pendingDates: String?
         var bullets: [ResumeDocument.Bullet] = []
@@ -93,9 +94,11 @@ public struct LaTeXResumeParser: Sendable {
                 return
             }
             blocks.append(.entry(ResumeDocument.Entry(
-                heading: heading, subheading: pendingSubheading, dates: pendingDates, bullets: bullets
+                heading: heading, headingLinks: pendingHeadingLinks,
+                subheading: pendingSubheading, dates: pendingDates, bullets: bullets
             )))
             pendingHeading = nil
+            pendingHeadingLinks = []
             pendingSubheading = nil
             pendingDates = nil
             bullets = []
@@ -108,9 +111,11 @@ public struct LaTeXResumeParser: Sendable {
             if line.hasPrefix("\\itemsep") || line.hasPrefix("\\vspace") || line.hasPrefix("\\newpage") { continue }
 
             if line.hasPrefix("\\item") {
-                let text = stripMarkup(String(line.dropFirst("\\item".count)))
+                let raw = String(line.dropFirst("\\item".count))
+                let text = stripMarkup(raw)
                 if !text.isEmpty {
-                    bullets.append(ResumeDocument.Bullet(slotID: "item-\(slotCounter)", text: text))
+                    bullets.append(ResumeDocument.Bullet(
+                        slotID: "item-\(slotCounter)", text: text, links: links(in: raw)))
                     slotCounter += 1
                 }
                 continue
@@ -123,6 +128,7 @@ public struct LaTeXResumeParser: Sendable {
                 let heading = stripMarkup(left)
                 if !heading.isEmpty {
                     pendingHeading = heading
+                    pendingHeadingLinks = links(in: left)
                     pendingDates = right.map(stripMarkup).flatMap { $0.isEmpty ? nil : $0 }
                 }
                 continue
@@ -222,6 +228,29 @@ public struct LaTeXResumeParser: Sendable {
     }
 
     // MARK: - Markup
+
+    /// Pulls out every `\href{url}{label}` before the markup is flattened, so a link survives
+    /// as something clickable rather than as bare text.
+    static func links(in text: String) -> [ResumeDocument.Link] {
+        var found: [ResumeDocument.Link] = []
+        var searchStart = text.startIndex
+        while let range = text.range(of: "\\href{", range: searchStart..<text.endIndex) {
+            guard let urlEnd = ResumeTemplate.matchingBrace(in: text, openingAfter: range.upperBound),
+                  text.index(after: urlEnd) < text.endIndex,
+                  text[text.index(after: urlEnd)] == "{",
+                  let labelEnd = ResumeTemplate.matchingBrace(
+                      in: text, openingAfter: text.index(urlEnd, offsetBy: 2))
+            else { break }
+            let url = String(text[range.upperBound..<urlEnd])
+            let label = stripMarkup(String(text[text.index(urlEnd, offsetBy: 2)..<labelEnd]))
+            if !label.isEmpty {
+                // mailto: is for the contact block, not a body link.
+                found.append(.init(label: label, url: url.replacingOccurrences(of: "mailto:", with: "")))
+            }
+            searchStart = labelEnd
+        }
+        return found
+    }
 
     /// Reduces LaTeX to the words it prints.
     ///
