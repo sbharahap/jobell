@@ -43,7 +43,16 @@ public struct PlainTextResumeParser: Sendable {
         var currentTitle: String?
         var blocks: [ResumeDocument.Block] = []
         var pendingEntry: ResumeDocument.Entry?
+        /// A heading recovered from the end of another line, held until the section it names
+        /// actually starts.
+        var deferredHeading: String?
         var slot = 0
+
+        /// Whether the next usable line is a bullet, which makes this line its heading.
+        func nextIsBullet(after position: Int) -> Bool {
+            guard position < lines.count else { return false }
+            return Self.bulletText(lines[position]) != nil
+        }
 
         func flushEntry() {
             if let entry = pendingEntry { blocks.append(.entry(entry)); pendingEntry = nil }
@@ -63,15 +72,30 @@ public struct PlainTextResumeParser: Sendable {
             if let title = Self.headingTitle(line) {
                 flushSection()
                 currentTitle = title
+                deferredHeading = nil
                 continue
             }
 
             if let (before, heading) = Self.trailingHeading(line) {
-                warnings.append("\"\(heading)\" arrived stuck to the end of another line, which is what a multi-column layout looks like once a PDF is read back as text. The section was recovered, but everything above it in that line may be scrambled.")
+                warnings.append("\"\(heading)\" arrived stuck to the end of another line, which is what a multi-column layout looks like once a PDF is read back as text. The section was recovered, but the order of the lines around it may be wrong.")
                 if !before.isEmpty { blocks.append(.paragraph(before)) }
-                flushSection()
-                currentTitle = heading
+                // The switch is deferred, not made here.
+                //
+                // A collapsed column pulls the heading forward, ahead of content that still
+                // belongs to the section above it. In the real resume the skills table's header
+                // row carried "WORK EXPERIENCE" on its end while the skill values came after,
+                // so switching immediately filed every skill under work experience. Holding the
+                // switch until the new section's own content starts puts them back.
+                deferredHeading = heading
                 continue
+            }
+
+            // The new section really begins at its first entry or bullet.
+            if let pending = deferredHeading, Self.headingWithDates(line) != nil
+                || Self.bulletText(line) != nil || nextIsBullet(after: index) {
+                flushSection()
+                currentTitle = pending
+                deferredHeading = nil
             }
 
             if let bullet = Self.bulletText(line) {
@@ -89,12 +113,27 @@ public struct PlainTextResumeParser: Sendable {
                 continue
             }
 
+            // A project title carries no date, so it has to be recognised by position: a
+            // non-bullet line sitting directly above bullets is their heading. Without this,
+            // "AGARSCOPE - Automated Bacterial Colony Counting" was rendered as a bullet of
+            // its own, alongside the points that describe it.
+            if nextIsBullet(after: index) {
+                flushEntry()
+                pendingEntry = ResumeDocument.Entry(heading: line, bullets: [])
+                continue
+            }
+
             if pendingEntry != nil {
                 pendingEntry?.bullets.append(.init(slotID: "item-\(slot)", text: line))
                 slot += 1
             } else {
                 blocks.append(.paragraph(line))
             }
+        }
+        // A deferred heading whose content never arrived still names a real section.
+        if let pending = deferredHeading {
+            flushSection()
+            currentTitle = pending
         }
         flushSection()
 
@@ -127,9 +166,15 @@ public struct PlainTextResumeParser: Sendable {
     static func isContinuation(of previous: String, line: String) -> Bool {
         if bulletText(line) != nil || headingTitle(line) != nil { return false }
         if headingWithDates(line) != nil || trailingHeading(line) != nil { return false }
-        if let last = previous.last, ".:!?".contains(last) { return false }
-        guard let first = line.first else { return false }
-        return first.isLowercase || first.isNumber || first == "&" || bulletText(previous) != nil
+        guard let last = previous.last, let first = line.first else { return false }
+        // A sentence that closed is finished.
+        if ".:!?".contains(last) { return false }
+        // A line ending mid-clause continues whatever the next one starts with. Without this,
+        // "...Metal Performance Shaders," / "Apple Neural Engine). Seeking..." became two
+        // paragraphs, because the continuation happened to begin with a capital.
+        if ",;-\u{2013}(".contains(last) { return true }
+        return first.isLowercase || first.isNumber || first == "&" || first == ")"
+            || bulletText(previous) != nil
     }
 
     /// A section heading is a line that is entirely upper case.

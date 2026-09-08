@@ -80,8 +80,15 @@ if args.count >= 2, args[1] == "--ingest" {
 }
 
 if args.count >= 3, args[1] == "--render-pdf" {
-    let source = try String(contentsOfFile: args[2], encoding: .utf8)
-    let document = LaTeXResumeParser().parse(source)
+    let input = URL(fileURLWithPath: args[2])
+    let document: ResumeDocument
+    if input.pathExtension.lowercased() == "tex" {
+        document = LaTeXResumeParser().parse(try String(contentsOf: input, encoding: .utf8))
+    } else {
+        let result = PlainTextResumeParser().parse(try DocumentIngestor().extractText(from: input))
+        for warning in result.warnings { print("PERINGATAN: \(warning)") }
+        document = result.document
+    }
     let out = URL(fileURLWithPath: args.count >= 4 ? args[3] : "resume.pdf")
     let renderer = ResumePDFRenderer(maxPages: 2)
     do {

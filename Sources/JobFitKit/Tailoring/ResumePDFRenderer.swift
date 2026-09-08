@@ -83,6 +83,11 @@ public struct ResumePDFRenderer: Sendable {
 
     // MARK: - Text
 
+    /// Marks the lines that get a rule drawn under them. A custom attribute rather than an
+    /// underline, because an underline would only span the words: a section rule runs the width
+    /// of the text column.
+    static let sectionRuleKey = NSAttributedString.Key("JobFitSectionRule")
+
     static func font(_ size: CGFloat, bold: Bool = false) -> CTFont {
         // Helvetica is present on every Apple platform and is one of the families parsers are
         // reliably trained on. An unusual face can turn selectable text into something a
@@ -139,22 +144,33 @@ public struct ResumePDFRenderer: Sendable {
             ]))
         }
 
-        append(document.name,
-               font: font(style.bodySize * 1.9, bold: true),
-               paragraph: paragraphStyle(leading: style.bodySize * 2.2))
+        out.append(NSAttributedString(string: document.name + "\n", attributes: [
+            kCTFontAttributeName as NSAttributedString.Key: font(style.bodySize * 2.05, bold: true),
+            kCTParagraphStyleAttributeName as NSAttributedString.Key:
+                paragraphStyle(leading: style.bodySize * 2.3),
+            kCTKernAttributeName as NSAttributedString.Key: style.bodySize * 0.03,
+        ]))
 
         if !document.contactLines.isEmpty {
             // One line, separated by a middle dot: contact details on separate lines waste the
             // vertical space the two-page limit needs.
             append(document.contactLines.joined(separator: "  \u{00B7}  "),
-                   font: font(style.bodySize * 0.95),
-                   paragraph: paragraphStyle(leading: leading, spacingBefore: 1))
+                   font: font(style.bodySize * 0.92),
+                   paragraph: paragraphStyle(leading: leading, spacingBefore: 2))
         }
 
         for section in document.sections {
-            append(section.title.uppercased(),
-                   font: font(style.bodySize * 1.05, bold: true),
-                   paragraph: paragraphStyle(leading: leading * 1.1, spacingBefore: style.sectionSpacing))
+            let heading = NSMutableAttributedString(
+                string: section.title.uppercased() + "\n",
+                attributes: [
+                    kCTFontAttributeName as NSAttributedString.Key: font(style.bodySize * 0.94, bold: true),
+                    kCTParagraphStyleAttributeName as NSAttributedString.Key:
+                        paragraphStyle(leading: leading * 1.05, spacingBefore: style.sectionSpacing),
+                    // Letterspacing is what separates a heading from bold body text at this size.
+                    kCTKernAttributeName as NSAttributedString.Key: style.bodySize * 0.14,
+                    sectionRuleKey: true,
+                ])
+            out.append(heading)
 
             for block in section.blocks {
                 switch block {
@@ -179,21 +195,28 @@ public struct ResumePDFRenderer: Sendable {
                     out.append(line)
 
                 case .entry(let entry):
-                    let paragraph = paragraphStyle(leading: leading, spacingBefore: 4, rightTabAt: width)
-                    let heading = NSMutableAttributedString(
-                        string: entry.heading,
-                        attributes: [
-                            kCTFontAttributeName as NSAttributedString.Key: font(style.bodySize, bold: true),
-                            kCTParagraphStyleAttributeName as NSAttributedString.Key: paragraph,
-                        ])
-                    if let dates = entry.dates {
-                        heading.append(NSAttributedString(string: "\t" + dates, attributes: [
-                            kCTFontAttributeName as NSAttributedString.Key: font(style.bodySize * 0.95),
-                            kCTParagraphStyleAttributeName as NSAttributedString.Key: paragraph,
-                        ]))
+                    // An entry with no heading is a bare list, and emitting its empty heading
+                    // drew a blank line: the large gaps that appeared above the publication,
+                    // project and certification lists.
+                    if !entry.heading.isEmpty {
+                        let paragraph = paragraphStyle(
+                            leading: leading, spacingBefore: style.sectionSpacing * 0.55,
+                            rightTabAt: width)
+                        let heading = NSMutableAttributedString(
+                            string: entry.heading,
+                            attributes: [
+                                kCTFontAttributeName as NSAttributedString.Key: font(style.bodySize * 1.02, bold: true),
+                                kCTParagraphStyleAttributeName as NSAttributedString.Key: paragraph,
+                            ])
+                        if let dates = entry.dates {
+                            heading.append(NSAttributedString(string: "\t" + dates, attributes: [
+                                kCTFontAttributeName as NSAttributedString.Key: font(style.bodySize * 0.92),
+                                kCTParagraphStyleAttributeName as NSAttributedString.Key: paragraph,
+                            ]))
+                        }
+                        heading.append(NSAttributedString(string: "\n"))
+                        out.append(heading)
                     }
-                    heading.append(NSAttributedString(string: "\n"))
-                    out.append(heading)
 
                     if let subheading = entry.subheading {
                         append(subheading, font: font(style.bodySize * 0.98),
@@ -204,8 +227,8 @@ public struct ResumePDFRenderer: Sendable {
                         // as a list marker; a drawn shape would be invisible to them.
                         append("\u{2022}  " + bullet.text,
                                font: font(style.bodySize),
-                               paragraph: paragraphStyle(leading: leading, spacingBefore: 1,
-                                                         headIndent: style.bodySize * 1.2))
+                               paragraph: paragraphStyle(leading: leading, spacingBefore: 1.5,
+                                                         headIndent: style.bodySize * 1.45))
                     }
                 }
             }
@@ -237,6 +260,35 @@ public struct ResumePDFRenderer: Sendable {
         return pages
     }
 
+    /// Draws a hairline the width of the column under each section heading.
+    ///
+    /// Positioned from the laid-out line origins rather than guessed, so it stays correct when
+    /// the tightening ladder changes sizes, and it lands on the right page automatically.
+    static func drawSectionRules(
+        _ frame: CTFrame, in context: CGContext, bounds: CGRect, attributed: NSAttributedString
+    ) {
+        guard let lines = CTFrameGetLines(frame) as? [CTLine], !lines.isEmpty else { return }
+        var origins = [CGPoint](repeating: .zero, count: lines.count)
+        CTFrameGetLineOrigins(frame, CFRange(location: 0, length: 0), &origins)
+
+        context.saveGState()
+        context.setStrokeColor(CGColor(gray: 0.72, alpha: 1))
+        context.setLineWidth(0.5)
+        for (index, line) in lines.enumerated() {
+            let range = CTLineGetStringRange(line)
+            guard range.length > 0, range.location < attributed.length else { continue }
+            guard attributed.attribute(sectionRuleKey, at: range.location, effectiveRange: nil) != nil
+            else { continue }
+            var descent: CGFloat = 0
+            _ = CTLineGetTypographicBounds(line, nil, &descent, nil)
+            let y = origins[index].y - descent - 2
+            context.move(to: CGPoint(x: bounds.minX, y: y))
+            context.addLine(to: CGPoint(x: bounds.maxX, y: y))
+        }
+        context.strokePath()
+        context.restoreGState()
+    }
+
     static func pdf(_ attributed: NSAttributedString, style: Style) -> Data {
         let data = NSMutableData()
         var mediaBox = CGRect(origin: .zero, size: style.pageSize)
@@ -253,6 +305,7 @@ public struct ResumePDFRenderer: Sendable {
             let path = CGPath(rect: bounds, transform: nil)
             let frame = CTFramesetterCreateFrame(framesetter, CFRange(location: start, length: 0), path, nil)
             CTFrameDraw(frame, context)
+            drawSectionRules(frame, in: context, bounds: bounds, attributed: attributed)
             let visible = CTFrameGetVisibleStringRange(frame)
             context.endPDFPage()
             if visible.length == 0 { break }
