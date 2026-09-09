@@ -256,9 +256,18 @@ lines tailoring rewrites and the template that produces the slots export substit
 assign the same ids to the same text. If they drift, an approved line lands in the wrong bullet
 and nothing else would notice.
 
-**Anything else is drawn directly**, which is also the fallback when a LaTeX resume is loaded on
-a machine with no engine installed. The app says which route it will take before the user starts
-reviewing.
+**Anything else is typeset through a built-in LaTeX template.** Most people have no `.tex` file,
+and telling them their resume will look worse for it is a poor answer when the typesetting is the
+part that was going wrong. The document is written from the parsed resume deterministically and
+every piece of user text is escaped, so this is not brief 16.3's rejected "approach A": no model
+writes LaTeX, and there is no rigid syntax for one to mangle.
+
+Links are read back out of a source PDF's annotations and re-attached, since they live in
+annotations rather than in the text stream and text extraction alone loses every "(More Info)"
+a portfolio had.
+
+**Drawing directly is the fallback** when no LaTeX engine is installed. The app says which route
+it will take before the user starts reviewing.
 
 ## Native export
 

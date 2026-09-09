@@ -79,6 +79,32 @@ if args.count >= 2, args[1] == "--ingest" {
     exit(0)
 }
 
+if args.count >= 3, args[1] == "--builtin-pdf" {
+    // Any resume format in, LaTeX quality out, using the built-in template.
+    let input = URL(fileURLWithPath: args[2])
+    let document: ResumeDocument
+    if input.pathExtension.lowercased() == "tex" {
+        document = LaTeXResumeParser().parse(try String(contentsOf: input, encoding: .utf8))
+    } else {
+        let result = PlainTextResumeParser().parse(
+            try DocumentIngestor().extractText(from: input),
+            links: DocumentIngestor.extractLinks(from: input))
+        for warning in result.warnings { print("PERINGATAN: \(warning)") }
+        document = result.document
+    }
+    let out = URL(fileURLWithPath: args.count >= 4 ? args[3] : "resume-builtin.pdf")
+    let template = ResumeTemplate(id: "builtin", rawSource: BuiltInLaTeXTemplate.document(from: document))
+    do {
+        let url = try PDFExporter().export(
+            template: template, session: TailoringSession(suggestions: []), to: out)
+        print("wrote \(url.path)")
+    } catch {
+        print("GAGAL: \(error.localizedDescription)")
+        exit(1)
+    }
+    exit(0)
+}
+
 if args.count >= 3, args[1] == "--latex-pdf" {
     // Substitutes nothing and compiles the template as-is, to check the engine and the
     // document before any tailoring is involved.

@@ -16,6 +16,31 @@ public struct PlainTextResumeParser: Sendable {
         public let warnings: [String]
     }
 
+    /// Parses extracted text and re-attaches links read from the source PDF.
+    ///
+    /// The links arrive separately because they live in annotations rather than in the text, so
+    /// they are matched back onto the lines whose words they cover.
+    public func parse(_ text: String, links: [ResumeDocument.Link]) -> Result {
+        var result = parse(text)
+        guard !links.isEmpty else { return result }
+
+        var document = result.document
+        for sectionIndex in document.sections.indices {
+            for blockIndex in document.sections[sectionIndex].blocks.indices {
+                guard case .entry(var entry) = document.sections[sectionIndex].blocks[blockIndex]
+                else { continue }
+                entry.headingLinks = links.filter { entry.heading.contains($0.label) }
+                for bulletIndex in entry.bullets.indices {
+                    let text = entry.bullets[bulletIndex].text
+                    entry.bullets[bulletIndex].links = links.filter { text.contains($0.label) }
+                }
+                document.sections[sectionIndex].blocks[blockIndex] = .entry(entry)
+            }
+        }
+        result = Result(document: document, warnings: result.warnings)
+        return result
+    }
+
     public func parse(_ text: String) -> Result {
         let lines = Self.usableLines(text)
         guard !lines.isEmpty else {

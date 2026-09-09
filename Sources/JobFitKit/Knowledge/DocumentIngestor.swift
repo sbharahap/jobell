@@ -60,6 +60,32 @@ public struct DocumentIngestor: Sendable {
         return joined
     }
 
+    /// Reads the clickable links out of a PDF, pairing each url with the words it sits on.
+    ///
+    /// Text extraction does not carry them: a link is an annotation with a rectangle, separate
+    /// from the text stream. Without reading them, a resume imported from PDF loses every
+    /// "(More Info)" and "(Certificate)" it had, which is most of what makes a portfolio
+    /// checkable.
+    public static func extractLinks(from url: URL) -> [ResumeDocument.Link] {
+        guard url.pathExtension.lowercased() == "pdf",
+              let document = PDFDocument(url: url) else { return [] }
+
+        var found: [ResumeDocument.Link] = []
+        for index in 0..<document.pageCount {
+            guard let page = document.page(at: index) else { continue }
+            for annotation in page.annotations {
+                guard let action = annotation.action as? PDFActionURL,
+                      let target = action.url?.absoluteString else { continue }
+                // The label is whatever text the annotation's rectangle covers.
+                let label = page.selection(for: annotation.bounds)?.string?
+                    .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                guard !label.isEmpty else { continue }
+                found.append(.init(label: label, url: target))
+            }
+        }
+        return found
+    }
+
     /// Guesses the kind from the filename so ingestion needs no prompting, and the user can
     /// correct it later. A wrong guess costs nothing: kind is not used to filter evidence.
     public static func inferKind(from filename: String) -> DocumentKind {

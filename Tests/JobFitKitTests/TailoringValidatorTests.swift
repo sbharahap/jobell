@@ -973,3 +973,66 @@ struct SlotIdentityTests {
         #expect(rendered.contains("U\\textsuperscript{2}-Net"))
     }
 }
+
+@Suite("Built-in LaTeX template")
+struct BuiltInTemplateTests {
+    let resume = ResumeDocument(
+        name: "Rani Prasetyo",
+        contactLines: ["+62812", "rani@example.com"],
+        sections: [
+            .init(title: "SUMMARY", blocks: [.paragraph("AI engineer working on 100% of things.")]),
+            .init(title: "TECHNICAL SKILLS", blocks: [
+                .labelled(label: "ML & Deep Learning", value: "PyTorch, TensorFlow"),
+            ]),
+            .init(title: "PROJECTS", blocks: [
+                .entry(.init(
+                    heading: "AGARSCOPE (More Info)",
+                    headingLinks: [.init(label: "(More Info)", url: "https://example.com/a")],
+                    dates: "2025",
+                    bullets: [.init(slotID: "item-0", text: "Reached 99.5% Dice & 99.1% IoU.")])),
+            ]),
+        ])
+
+    /// The point of it: someone with no .tex file still gets LaTeX typesetting.
+    @Test("a parsed resume becomes a compilable document")
+    func producesDocument() {
+        let tex = BuiltInLaTeXTemplate.document(from: resume)
+        #expect(tex.contains("\\documentclass"))
+        #expect(tex.contains("\\begin{document}"))
+        #expect(tex.contains("\\end{document}"))
+        #expect(tex.contains("Rani Prasetyo"))
+    }
+
+    /// One stray percent comments out the rest of a line and the document loses its ending, so
+    /// every character that means something to LaTeX has to stop meaning it.
+    @Test("user text is escaped")
+    func escaping() {
+        let tex = BuiltInLaTeXTemplate.document(from: resume)
+        #expect(tex.contains("100\\% of things"))
+        #expect(tex.contains("99.5\\% Dice \\& 99.1\\% IoU"))
+        #expect(!tex.contains("100% of things"))
+    }
+
+    /// Links have to survive as links, and the label inside \href must be the escaped form so
+    /// it matches the text around it.
+    @Test("links become href commands")
+    func links() {
+        let tex = BuiltInLaTeXTemplate.document(from: resume)
+        #expect(tex.contains("\\href{https://example.com/a}{(More Info)}"))
+    }
+
+    @Test("dates are pushed to the right margin by the template, not by hand")
+    func dates() {
+        #expect(BuiltInLaTeXTemplate.document(from: resume).contains("\\entry{"))
+        #expect(BuiltInLaTeXTemplate.document(from: resume).contains("{2025}"))
+    }
+
+    /// The preamble may not depend on a class file the user has to supply, since the whole
+    /// point is working without one.
+    @Test("the preamble is self-contained")
+    func selfContained() {
+        let tex = BuiltInLaTeXTemplate.document(from: resume)
+        #expect(tex.contains("\\documentclass[10pt,a4paper]{article}"))
+        #expect(!tex.contains("{resume}"))
+    }
+}

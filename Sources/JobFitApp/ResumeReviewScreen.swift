@@ -128,7 +128,7 @@ private struct StartPanel: View {
             Text("2. The resume to tailor")
                 .font(.headline)
             Button("Choose resume file…") { chooseTemplate() }
-            Text("LaTeX, PDF, Markdown or plain text.")
+            Text("PDF, LaTeX, Markdown or plain text. A .tex file keeps your own layout exactly; anything else is typeset with a built-in template.")
                 .font(.caption).foregroundStyle(.secondary)
 
             if let summary = model.sourceSummary {

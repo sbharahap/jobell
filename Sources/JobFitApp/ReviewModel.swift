@@ -46,23 +46,24 @@ final class ReviewModel {
     /// user knows before they spend time reviewing.
     enum ExportRoute {
         /// Substitute into the user's own template and compile it. Their layout, exactly.
-        case latex
-        /// Draw the document directly. For anyone without a LaTeX resume, which is most people.
-        case native
-        /// A LaTeX resume but no engine installed, so it falls back rather than failing.
+        case ownTemplate
+        /// Typeset through the built-in LaTeX template. Most people have no .tex file, and
+        /// telling them their resume will look worse for it is not much of an answer.
+        case builtInTemplate
+        /// No LaTeX engine installed, so the document is drawn directly rather than failing.
         case nativeBecauseNoEngine
     }
 
-    var exportRoute: ExportRoute = .native
+    var exportRoute: ExportRoute = .builtInTemplate
 
     var exportRouteDescription: String {
         switch exportRoute {
-        case .latex:
-            "Export will substitute your approved lines into your own LaTeX template and compile it, so the layout stays exactly as you designed it."
-        case .native:
-            "Export will draw the document directly, in a single column at up to two pages."
+        case .ownTemplate:
+            "Export substitutes your approved lines into your own LaTeX template and compiles it, so the layout stays exactly as you designed it."
+        case .builtInTemplate:
+            "Export typesets your resume with LaTeX using a built-in template: justified text, dates on the right, and working links."
         case .nativeBecauseNoEngine:
-            "This is a LaTeX resume, but no LaTeX engine was found, so export will draw the document directly instead of using your template. Install one with `brew install tectonic` to keep your own layout."
+            "No LaTeX engine was found, so export will draw the document directly. Install one with `brew install tectonic`, which needs no administrator password, for better typesetting."
         }
     }
 
@@ -97,7 +98,10 @@ final class ReviewModel {
                     sourceDirectory: url.deletingLastPathComponent())
             } else {
                 let text = try DocumentIngestor().extractText(from: url)
-                let result = PlainTextResumeParser().parse(text)
+                // Links live in annotations rather than in the text stream, so they are read
+                // separately and matched back onto the lines they cover.
+                let result = PlainTextResumeParser().parse(
+                    text, links: DocumentIngestor.extractLinks(from: url))
                 document = result.document
                 sourceWarnings = result.warnings
 
@@ -114,12 +118,10 @@ final class ReviewModel {
             let bullets = document.tailorableLines.count
             let source = latexTemplate != nil ? "LaTeX source" : "extracted text"
             sourceSummary = "Read \(sections) section\(sections == 1 ? "" : "s") and \(bullets) editable line\(bullets == 1 ? "" : "s") from the \(source)."
-            if latexTemplate != nil {
-                exportRoute = PDFExporter.locateEngine() == nil
-                    ? .nativeBecauseNoEngine
-                    : .latex
+            if PDFExporter.locateEngine() == nil {
+                exportRoute = .nativeBecauseNoEngine
             } else {
-                exportRoute = .native
+                exportRoute = latexTemplate != nil ? .ownTemplate : .builtInTemplate
             }
             // Stays on the form: the requirements are still to come.
             stage = .setup
@@ -202,13 +204,33 @@ final class ReviewModel {
 
     func exportPDF(to url: URL) {
         do {
-            if case .latex = exportRoute, let template = latexTemplate {
-                // Only reviewed suggestions reach the template, and a rejected one carries the
-                // original line, so nothing unapproved can be substituted in.
-                let written = try PDFExporter().export(
-                    template: template, session: session, to: url)
-                exportMessage = "Saved to \(written.lastPathComponent) from your LaTeX template."
-                return
+            // Only reviewed suggestions reach a template, and a rejected one carries the
+            // original line, so nothing unapproved can be substituted in.
+            switch exportRoute {
+            case .ownTemplate:
+                if let template = latexTemplate {
+                    let written = try PDFExporter().export(
+                        template: template, session: session, to: url)
+                    exportMessage = "Saved to \(written.lastPathComponent) from your LaTeX template."
+                    return
+                }
+            case .builtInTemplate:
+                if let previewDocument {
+                    let template = ResumeTemplate(
+                        id: "builtin",
+                        rawSource: BuiltInLaTeXTemplate.document(from: previewDocument))
+                    // The document already carries the approved text, so the session passed here
+                    // is empty: substituting again would be a second, unnecessary chance to
+                    // put a line in the wrong place.
+                    let written = try PDFExporter().export(
+                        template: template,
+                        session: TailoringSession(suggestions: []),
+                        to: url)
+                    exportMessage = "Saved to \(written.lastPathComponent)."
+                    return
+                }
+            case .nativeBecauseNoEngine:
+                break
             }
             guard let previewDocument else { return }
             let data = try ResumePDFRenderer(maxPages: 2).render(previewDocument)
