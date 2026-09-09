@@ -86,11 +86,13 @@ struct UnappliedWidgetView: View {
             Spacer(minLength: 4)
             // The button is the App Intent. Tapping it records the application and refreshes
             // the widget, without the app being opened (brief 17).
+            // Text, not Image(systemName: "checkmark"). The symbol renders as an orange
+            // prohibition badge that will not take a press, while the same button with a text
+            // label works. Measured twice, in both directions, with the intent unchanged.
             Button(intent: MarkAsAppliedIntent(postingID: posting.id)) {
-                Image(systemName: "checkmark")
+                Text("Done")
             }
-            .buttonStyle(.borderless)
-            .font(.caption)
+            .font(.caption2)
         }
     }
 
