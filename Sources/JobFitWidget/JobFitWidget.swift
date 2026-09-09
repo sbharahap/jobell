@@ -125,3 +125,7 @@ struct JobFitWidgetBundle: WidgetBundle {
         JobFitWidget()
     }
 }
+
+nonisolated extension JobFitWidgetBundle: AppIntentsPackage {
+    static var includedPackages: [any AppIntentsPackage.Type] { [JobFitAppIntents.self] }
+}

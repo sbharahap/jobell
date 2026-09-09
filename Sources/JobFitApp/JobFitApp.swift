@@ -1,4 +1,12 @@
+import AppIntents
+import JobFitKit
 import SwiftUI
+
+/// The app vends the framework's intents, so the system indexes them from the containing bundle
+/// as well as from the widget.
+nonisolated extension JobFitApp: AppIntentsPackage {
+    static var includedPackages: [any AppIntentsPackage.Type] { [JobFitAppIntents.self] }
+}
 #if canImport(AppKit)
 import AppKit
 #endif
