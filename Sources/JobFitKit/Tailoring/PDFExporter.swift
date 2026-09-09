@@ -11,7 +11,7 @@ public enum ExportError: Error, LocalizedError {
         case .reviewIncomplete(let pending):
             return "\(pending) suggestion\(pending == 1 ? "" : "s") still need your decision. Export unlocks once every one has been accepted, rejected or edited."
         case .engineMissing:
-            return "No LaTeX engine was found. Install one with `brew install --cask basictex`, then reopen the app."
+            return "No LaTeX engine was found. Install one with `brew install tectonic`, which needs no administrator password, then reopen the app."
         case .compileFailed(let log):
             // Brief 16.3: show the real error rather than emitting a broken PDF quietly.
             return "pdflatex could not build the document:\n\(log)"
@@ -29,23 +29,39 @@ public enum ExportError: Error, LocalizedError {
 public struct PDFExporter: Sendable {
     public init() {}
 
-    /// Engines in preference order. pdflatex is what brief 16.3 names; the others are accepted
-    /// because a user who already has one should not be made to install another.
-    static let engines = ["pdflatex", "xelatex", "lualatex"]
+    /// Engines in preference order.
+    ///
+    /// tectonic first: it installs without an administrator password, is a single binary rather
+    /// than a multi-gigabyte distribution, and fetches the packages a document needs on demand.
+    /// pdflatex is what brief 16.3 names and is used when a full TeX install is already there.
+    static let engines = ["tectonic", "pdflatex", "xelatex", "lualatex"]
 
     static let searchPaths = [
-        "/Library/TeX/texbin", "/usr/local/texlive/bin", "/opt/homebrew/bin", "/usr/local/bin",
+        "/opt/homebrew/bin", "/usr/local/bin",
+        "/Library/TeX/texbin", "/usr/local/texlive/bin",
     ]
 
     public static func locateEngine() -> URL? {
         let manager = FileManager.default
-        for directory in searchPaths {
-            for engine in engines {
+        for engine in engines {
+            for directory in searchPaths {
                 let path = URL(fileURLWithPath: directory).appendingPathComponent(engine)
                 if manager.isExecutableFile(atPath: path.path) { return path }
             }
         }
         return nil
+    }
+
+    /// tectonic takes a different command line from the TeX Live engines, so the arguments
+    /// follow the engine rather than being written once and hoped for.
+    static func arguments(for engine: URL, tex: URL, outputDirectory: URL) -> [String] {
+        if engine.lastPathComponent == "tectonic" {
+            return ["--outdir", outputDirectory.path, "--keep-logs", tex.path]
+        }
+        return [
+            "-interaction=nonstopmode", "-halt-on-error",
+            "-output-directory", outputDirectory.path, tex.path,
+        ]
     }
 
     /// Substitutes final text into the template without touching anything around it.
@@ -113,10 +129,8 @@ public struct PDFExporter: Sendable {
 
         let process = Process()
         process.executableURL = engine
-        process.arguments = [
-            "-interaction=nonstopmode", "-halt-on-error",
-            "-output-directory", workingDirectory.path, texURL.path,
-        ]
+        process.arguments = Self.arguments(
+            for: engine, tex: texURL, outputDirectory: workingDirectory)
         let pipe = Pipe()
         process.standardOutput = pipe
         process.standardError = pipe

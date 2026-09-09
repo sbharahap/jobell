@@ -79,6 +79,28 @@ if args.count >= 2, args[1] == "--ingest" {
     exit(0)
 }
 
+if args.count >= 3, args[1] == "--latex-pdf" {
+    // Substitutes nothing and compiles the template as-is, to check the engine and the
+    // document before any tailoring is involved.
+    let source = try String(contentsOfFile: args[2], encoding: .utf8)
+    let template = ResumeTemplate(id: "user", rawSource: source)
+    let out = URL(fileURLWithPath: args.count >= 4 ? args[3] : "resume-latex.pdf")
+    guard let engine = PDFExporter.locateEngine() else {
+        print("tidak ada engine LaTeX")
+        exit(1)
+    }
+    print("engine: \(engine.path)")
+    let session = TailoringSession(suggestions: [])
+    do {
+        let url = try PDFExporter().export(template: template, session: session, to: out)
+        print("wrote \(url.path)")
+    } catch {
+        print("GAGAL: \(error.localizedDescription)")
+        exit(1)
+    }
+    exit(0)
+}
+
 if args.count >= 3, args[1] == "--render-pdf" {
     let input = URL(fileURLWithPath: args[2])
     let document: ResumeDocument
