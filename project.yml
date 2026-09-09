@@ -94,6 +94,10 @@ targets:
         # picked themselves. Personal documents stay on the device (brief 0.4).
         com.apple.security.app-sandbox: true
         com.apple.security.files.user-selected.read-write: true
+        # Outbound only, used by one code path: PostingFetcher, behind a per-fetch alert that
+        # names the host. Brief 0.4 permits public job sources and nothing else; documents and
+        # model both stay on the device, and there is no server side to this app.
+        com.apple.security.network.client: true
         # The widget runs in its own process, so the store has to live somewhere both can
         # reach. The team prefix is part of the identifier (brief 17).
         com.apple.security.application-groups:
