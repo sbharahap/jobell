@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import JobFitKit
 
@@ -85,9 +86,7 @@ struct DocumentPane: View {
         let suggestion = model.suggestion(forSlot: bullet.slotID)
         return HStack(alignment: .top, spacing: 8) {
             Text("\u{2022}").font(.callout).foregroundStyle(.secondary)
-            Text(bullet.text)
-                .font(.callout)
-                .fixedSize(horizontal: false, vertical: true)
+            JustifiedText(text: bullet.text, font: .preferredFont(forTextStyle: .body))
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.vertical, 3)
@@ -134,5 +133,54 @@ enum SuggestionStyle {
         case .rejected: "Rejected, original kept"
         case .editedManual: "Edited by you"
         }
+    }
+}
+
+
+/// A labelled skills line: the label bold, the value plain, justified as one block.
+private struct JustifiedLabelled: NSViewRepresentable {
+    let label: String
+    let value: String
+
+    private func attributed() -> NSAttributedString {
+        let body = NSFont.preferredFont(forTextStyle: .body)
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.alignment = .justified
+        paragraph.lineBreakMode = .byWordWrapping
+        // A wrapped value lines up under the first one rather than returning to the margin,
+        // which is what stops the skills block reading as unrelated fragments.
+        paragraph.headIndent = body.pointSize * 5.2
+
+        let out = NSMutableAttributedString(string: label + ": ", attributes: [
+            .font: NSFont.systemFont(ofSize: body.pointSize, weight: .semibold),
+            .paragraphStyle: paragraph,
+        ])
+        out.append(NSAttributedString(string: value, attributes: [
+            .font: body,
+            .paragraphStyle: paragraph,
+        ]))
+        return out
+    }
+
+    func makeNSView(context: Context) -> NSTextField {
+        let field = NSTextField(labelWithAttributedString: attributed())
+        field.isEditable = false
+        field.isBezeled = false
+        field.drawsBackground = false
+        field.isSelectable = true
+        field.lineBreakMode = .byWordWrapping
+        field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        return field
+    }
+
+    func updateNSView(_ field: NSTextField, context: Context) {
+        field.attributedStringValue = attributed()
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSTextField, context: Context) -> CGSize? {
+        let width = proposal.width ?? nsView.frame.width
+        guard width > 0, width.isFinite else { return nil }
+        nsView.preferredMaxLayoutWidth = width
+        return CGSize(width: width, height: nsView.fittingSize.height)
     }
 }
