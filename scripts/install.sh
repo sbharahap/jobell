@@ -1,0 +1,46 @@
+#!/bin/bash
+# Builds and installs JobFit as the one copy the system knows about.
+#
+# Why this exists: an Xcode build registers its DerivedData bundle with LaunchServices, and a
+# copy in /Applications registers too. Both carry the identifier com.sbharahap.JobFit, so the
+# system holds two registrations for one app and is free to resolve the widget extension and its
+# intents to either. That showed up as a second "JobFit" in Launchpad, and as a widget that could
+# be running from a build the last install never touched.
+#
+# So: build, drop the build copy's registration, install, register the installed one, and print
+# what is left so a second entry cannot creep back unnoticed.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+LSR=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+
+xcodebuild -project JobFit.xcodeproj -scheme JobFit -configuration Debug build \
+  | grep -E 'error:|warning: .*(deprecated|unused)|BUILD' || true
+
+BUILT=$(xcodebuild -project JobFit.xcodeproj -scheme JobFit -configuration Debug \
+  -showBuildSettings 2>/dev/null | awk -F' = ' '/ BUILT_PRODUCTS_DIR/{print $2}' | head -1)
+
+pkill -x JobFit 2>/dev/null || true
+sleep 1
+
+"$LSR" -u "$BUILT/JobFit.app" 2>/dev/null || true
+rm -rf /Applications/JobFit.app
+cp -R "$BUILT/JobFit.app" /Applications/JobFit.app
+"$LSR" -f /Applications/JobFit.app
+
+# The widget host caches the extension; without this a fresh build keeps showing the old one.
+killall chronod 2>/dev/null || true
+
+echo
+echo "registered bundles:"
+"$LSR" -dump 2>/dev/null | grep -o '/[^ ]*JobFit[^ ]*\.app' | sort -u | sed 's/^/  /'
+COUNT=$("$LSR" -dump 2>/dev/null | grep -o '/[^ ]*JobFit\.app' | sort -u | wc -l | tr -d ' ')
+if [ "$COUNT" != "1" ]; then
+  echo
+  echo "WARNING: $COUNT copies of JobFit.app are registered. Two registrations of one bundle id"
+  echo "means the widget may run from a bundle this install did not write."
+  exit 1
+fi
+echo
+echo "installed: /Applications/JobFit.app"
