@@ -37,18 +37,21 @@ targets:
     platform: macOS
     sources:
       - path: Sources/JobFitWidget
+        excludes:
+          - Info.plist
     dependencies:
       - target: JobFitKit
     settings:
       base:
         PRODUCT_NAME: JobFitWidget
         PRODUCT_BUNDLE_IDENTIFIER: com.sbharahap.JobFit.Widget
-        GENERATE_INFOPLIST_FILE: YES
+        MARKETING_VERSION: "0.1"
+        CURRENT_PROJECT_VERSION: "1"
+        GENERATE_INFOPLIST_FILE: NO
+        INFOPLIST_FILE: Sources/JobFitWidget/Info.plist
         SWIFT_VERSION: "6.0"
         DEVELOPMENT_TEAM: 2R786KVV88
         CODE_SIGN_STYLE: Automatic
-        INFOPLIST_KEY_CFBundleDisplayName: JobFit
-        INFOPLIST_KEY_NSExtensionPointIdentifier: com.apple.widgetkit-extension
     entitlements:
       path: Sources/JobFitWidget/JobFitWidget.entitlements
       properties:
