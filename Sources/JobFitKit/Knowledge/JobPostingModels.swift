@@ -1,0 +1,66 @@
+import Foundation
+import SwiftData
+
+/// A posting the user has captured and analysed (brief 3).
+///
+/// `appliedAt` is what drives the widget: nil means not applied yet, and that is the list the
+/// home screen shows and the button clears (brief 17).
+@Model
+public final class StoredJobPosting {
+    @Attribute(.unique) public var id: String
+    public var source: String
+    public var capturedAt: Date
+
+    public var title: String
+    public var company: String
+    /// ISO-8601, and often nil: most remote postings roll. Never invented (brief 13).
+    public var applyDeadline: String?
+    public var applyURL: String?
+
+    /// Raw values rather than the enums, so the widget can read this store without linking the
+    /// whole library.
+    public var eligibilityOutcome: String
+    public var tier: String?
+
+    /// nil means not applied. Set by `MarkAsAppliedIntent` from the widget, without the app
+    /// being opened (brief 17).
+    public var appliedAt: Date?
+
+    public init(
+        id: String,
+        source: String,
+        capturedAt: Date = Date(),
+        title: String,
+        company: String,
+        applyDeadline: String? = nil,
+        applyURL: String? = nil,
+        eligibilityOutcome: String,
+        tier: String? = nil,
+        appliedAt: Date? = nil
+    ) {
+        self.id = id
+        self.source = source
+        self.capturedAt = capturedAt
+        self.title = title
+        self.company = company
+        self.applyDeadline = applyDeadline
+        self.applyURL = applyURL
+        self.eligibilityOutcome = eligibilityOutcome
+        self.tier = tier
+        self.appliedAt = appliedAt
+    }
+
+    /// The deadline as a date, or nil when the posting states none.
+    ///
+    /// Parsed rather than stored as a Date so the absence stays visible: a posting with no
+    /// deadline has none, and the widget says so instead of showing a date nobody wrote
+    /// (brief 13).
+    public var deadlineDate: Date? {
+        guard let applyDeadline else { return nil }
+        let parser = ISO8601DateFormatter()
+        parser.formatOptions = [.withFullDate]
+        return parser.date(from: applyDeadline)
+    }
+
+    public var isApplied: Bool { appliedAt != nil }
+}

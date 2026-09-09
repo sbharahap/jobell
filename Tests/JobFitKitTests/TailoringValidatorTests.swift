@@ -1,3 +1,4 @@
+import SwiftData
 import CoreText
 import Foundation
 import Testing
@@ -1034,5 +1035,81 @@ struct BuiltInTemplateTests {
         let tex = BuiltInLaTeXTemplate.document(from: resume)
         #expect(tex.contains("\\documentclass[10pt,a4paper]{article}"))
         #expect(!tex.contains("{resume}"))
+    }
+}
+
+@Suite("Posting store")
+struct PostingStoreTests {
+    func store() throws -> URL {
+        let url = URL(fileURLWithPath: NSTemporaryDirectory())
+            .appendingPathComponent("jobfit-postings-\(UUID().uuidString).store")
+        return url
+    }
+
+    @MainActor
+    func seed(_ url: URL, _ postings: [(String, String, String?)]) throws {
+        let container = try PostingStore.container(at: url)
+        let context = ModelContext(container)
+        for (index, posting) in postings.enumerated() {
+            context.insert(StoredJobPosting(
+                id: posting.0,
+                source: "test",
+                capturedAt: Date().addingTimeInterval(Double(index)),
+                title: "Role",
+                company: posting.1,
+                applyDeadline: posting.2,
+                eligibilityOutcome: "pass"))
+        }
+        try context.save()
+    }
+
+    /// The widget's order: soonest deadline first, undated last. An undated posting is not
+    /// less important, there is simply nothing to count down to (brief 13, 17).
+    @MainActor
+    @Test("unapplied postings sort by deadline, undated last")
+    func sorting() throws {
+        let url = try store()
+        defer { try? FileManager.default.removeItem(at: url) }
+        try seed(url, [
+            ("late", "Tokopedia", "2026-09-20"),
+            ("none", "Xendit", nil),
+            ("soon", "Gojek", "2026-09-12"),
+        ])
+        let ids = try PostingStore.unapplied(at: url, limit: 10).map(\.id)
+        #expect(ids == ["soon", "late", "none"])
+    }
+
+    /// What the widget button does, and the whole reason the store is shared between processes.
+    @MainActor
+    @Test("marking applied removes it from the list")
+    func marking() throws {
+        let url = try store()
+        defer { try? FileManager.default.removeItem(at: url) }
+        try seed(url, [("a", "Gojek", "2026-09-12"), ("b", "Xendit", nil)])
+
+        try PostingStore.markApplied(id: "a", at: url)
+        #expect(try PostingStore.unapplied(at: url, limit: 10).map(\.id) == ["b"])
+    }
+
+    /// A posting with no deadline reports none rather than a filled-in date (brief 13).
+    @MainActor
+    @Test("a missing deadline stays missing")
+    func noDeadlineStaysNil() throws {
+        let url = try store()
+        defer { try? FileManager.default.removeItem(at: url) }
+        try seed(url, [("none", "Xendit", nil)])
+        #expect(try PostingStore.unapplied(at: url, limit: 10)[0].deadline == nil)
+    }
+
+    /// Marking an id that is not there does nothing rather than failing, since a widget can
+    /// outlive the row it was showing.
+    @MainActor
+    @Test("marking an unknown id is harmless")
+    func unknownIDHarmless() throws {
+        let url = try store()
+        defer { try? FileManager.default.removeItem(at: url) }
+        try seed(url, [("a", "Gojek", nil)])
+        try PostingStore.markApplied(id: "gone", at: url)
+        #expect(try PostingStore.unapplied(at: url, limit: 10).count == 1)
     }
 }

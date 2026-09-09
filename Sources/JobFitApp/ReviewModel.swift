@@ -162,7 +162,14 @@ final class ReviewModel {
     }
 
     func refreshIndexCount() {
-        indexedChunks = (try? KnowledgeStore(url: KnowledgeStore.defaultURL()).chunks().count) ?? 0
+        guard let store = try? KnowledgeStore(url: KnowledgeStore.defaultURL()) else { return }
+        // Documents indexed before the app group existed live in the old location. Bringing
+        // them over beats showing an empty screen and letting the user conclude nothing worked.
+        let moved = store.importLegacyStoreIfEmpty()
+        if moved > 0 {
+            indexMessage = "Brought \(moved) passages over from your earlier index."
+        }
+        indexedChunks = (try? store.chunks().count) ?? 0
     }
 
     func generateSuggestions() async {

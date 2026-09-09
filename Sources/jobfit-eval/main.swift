@@ -447,6 +447,70 @@ if args.count == 2, args[1] == "--prompts" {
     exit(0)
 }
 
+if args.count >= 2, args[1] == "--postings" {
+    // Inspect and drive the widget's data from the command line, so the widget can be tested
+    // without needing the whole analysis pipeline to have run first.
+    let url = KnowledgeStore.defaultURL()
+    let sub = args.count >= 3 ? args[2] : "list"
+
+    switch sub {
+    case "list":
+        let all = try PostingStore.unapplied(at: url, limit: 50)
+        print("belum di-apply: \(all.count)")
+        for posting in all {
+            let deadline = posting.deadline.map {
+                ISO8601DateFormatter().string(from: $0).prefix(10)
+            } ?? "tanpa deadline"
+            print("  [\(posting.id)] \(posting.company) — \(posting.title)  \(deadline)")
+        }
+
+    case "add":
+        guard args.count >= 6 else {
+            print("usage: --postings add <id> <company> <title> [YYYY-MM-DD]")
+            exit(2)
+        }
+        let store = try await KnowledgeStore(url: url)
+        let posting = StoredJobPosting(
+            id: args[3], source: "manual", title: args[5], company: args[4],
+            applyDeadline: args.count >= 7 ? args[6] : nil,
+            eligibilityOutcome: "pass")
+        await store.context.insert(posting)
+        try await store.context.save()
+        print("ditambahkan: \(args[3])")
+
+    case "applied":
+        guard args.count >= 4 else { print("usage: --postings applied <id>"); exit(2) }
+        try PostingStore.markApplied(id: args[3], at: url)
+        print("ditandai sudah apply: \(args[3])")
+
+    default:
+        print("sub-perintah tidak dikenal")
+        exit(2)
+    }
+    exit(0)
+}
+
+if args.count == 2, args[1] == "--import-legacy" {
+    let store = try await KnowledgeStore(url: KnowledgeStore.defaultURL())
+    let moved = await store.importLegacyStoreIfEmpty()
+    print(moved > 0
+        ? "dipindahkan \(moved) passage dari store lama"
+        : "tidak ada yang perlu dipindahkan")
+    print("total sekarang: \(try await store.chunks().count)")
+    exit(0)
+}
+
+if args.count == 2, args[1] == "--where" {
+    print("store: \(KnowledgeStore.defaultURL().path)")
+    let group = FileManager.default.containerURL(
+        forSecurityApplicationGroupIdentifier: KnowledgeStore.appGroupIdentifier)
+    print("group container: \(group?.path ?? "tidak tersedia")")
+    let legacy = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("JobFit/knowledge.store")
+    print("store lama: \(legacy.path) ada=\(FileManager.default.fileExists(atPath: legacy.path))")
+    exit(0)
+}
+
 if args.count == 2, args[1] == "--check" {
     do {
         try JobExtractor.assertModelAvailable()

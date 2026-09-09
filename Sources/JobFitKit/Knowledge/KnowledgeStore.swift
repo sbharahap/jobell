@@ -13,7 +13,7 @@ public final class KnowledgeStore {
 
     public init(url: URL) throws {
         container = try ModelContainer(
-            for: StoredDocument.self, StoredChunk.self,
+            for: StoredDocument.self, StoredChunk.self, StoredJobPosting.self,
             configurations: ModelConfiguration(url: url)
         )
         context = ModelContext(container)
@@ -27,14 +27,96 @@ public final class KnowledgeStore {
     /// the app opens, or the numbers describe something nobody uses.
     ///
     /// `JOBFIT_STORE` overrides it, for tests that need a scratch database.
-    public static func defaultURL() -> URL {
+    /// `nonisolated` because the widget and the intent resolve it from their own processes,
+    /// which have no reason to adopt the app's main-actor isolation just to build a path.
+    public nonisolated static func defaultURL() -> URL {
         if let override = ProcessInfo.processInfo.environment["JOBFIT_STORE"], !override.isEmpty {
             return URL(fileURLWithPath: override)
         }
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("JobFit", isDirectory: true)
+        // The widget runs in its own process and cannot see the app's container, so the store
+        // lives in the shared group when one is available (brief 17). Falling back to
+        // Application Support keeps the command line tools working outside the app.
+        let base = FileManager.default
+            .containerURL(forSecurityApplicationGroupIdentifier: appGroupIdentifier)
+            .map { $0.appendingPathComponent("Library/Application Support/JobFit", isDirectory: true) }
+            ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+                .appendingPathComponent("JobFit", isDirectory: true)
         try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
         return base.appendingPathComponent("knowledge.store")
+    }
+
+    /// Where a store written before the app group existed would be.
+    public nonisolated static func legacyURL() -> URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("JobFit/knowledge.store")
+    }
+
+    /// Brings documents over from a store written before the app group existed.
+    ///
+    /// Called explicitly at startup rather than from `defaultURL()`. A getter that copies files
+    /// is surprising, and it also raced: opening the store creates an empty one, so a
+    /// "destination missing" check had already stopped being true by the time it was consulted.
+    /// Deciding on row counts instead cannot race, since an empty database stays empty until
+    /// something is actually indexed.
+    @discardableResult
+    public func importLegacyStoreIfEmpty() -> Int {
+        let legacy = Self.legacyURL()
+        guard legacy != container.configurations.first?.url,
+              FileManager.default.fileExists(atPath: legacy.path),
+              (try? chunks().isEmpty) == true
+        else { return 0 }
+
+        guard let old = try? ModelContainer(
+            for: StoredDocument.self, StoredChunk.self, StoredJobPosting.self,
+            configurations: ModelConfiguration(url: legacy)
+        ) else { return 0 }
+
+        let source = ModelContext(old)
+        guard let documents = try? source.fetch(FetchDescriptor<StoredDocument>()),
+              !documents.isEmpty
+        else { return 0 }
+
+        var moved = 0
+        for document in documents {
+            let copy = StoredDocument(
+                id: document.id, kind: document.kind, filename: document.filename,
+                addedAt: document.addedAt, rawText: document.rawText)
+            let chunks = document.chunks.map {
+                StoredChunk(
+                    id: $0.id, text: $0.text, sectionLabel: $0.sectionLabel, order: $0.order,
+                    pageNumber: $0.pageNumber, embedding: $0.embedding)
+            }
+            try? insert(document: copy, chunks: chunks)
+            moved += chunks.count
+        }
+        return moved
+    }
+
+    /// Shared between the app and the widget. The team prefix is part of the identifier on
+    /// Apple platforms, so this only resolves inside a signed app.
+    public nonisolated static let appGroupIdentifier = "2R786KVV88.group.com.sbharahap.JobFit"
+
+    /// Postings the user has not applied to yet, soonest deadline first, then the ones with no
+    /// deadline. This is exactly the widget's list (brief 17).
+    public func unappliedPostings() throws -> [StoredJobPosting] {
+        let all = try context.fetch(FetchDescriptor<StoredJobPosting>(
+            predicate: #Predicate { $0.appliedAt == nil }))
+        return all.sorted { left, right in
+            switch (left.deadlineDate, right.deadlineDate) {
+            case let (l?, r?): return l < r
+            // A posting with a deadline comes first; one without is not urgent, it is undated.
+            case (_?, nil): return true
+            case (nil, _?): return false
+            case (nil, nil): return left.capturedAt > right.capturedAt
+            }
+        }
+    }
+
+    public func markApplied(id: String, at date: Date = Date()) throws {
+        let matches = try context.fetch(FetchDescriptor<StoredJobPosting>(
+            predicate: #Predicate { $0.id == id }))
+        for posting in matches { posting.appliedAt = date }
+        try context.save()
     }
 
     public func documents() throws -> [StoredDocument] {

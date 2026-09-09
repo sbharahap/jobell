@@ -30,6 +30,32 @@ targets:
         SWIFT_VERSION: "6.0"
         DEFINES_MODULE: YES
 
+  # The widget is a separate process with its own bundle, which is why the store has to live
+  # in a shared group container rather than in either one's own sandbox (brief 17).
+  JobFitWidget:
+    type: app-extension
+    platform: macOS
+    sources:
+      - path: Sources/JobFitWidget
+    dependencies:
+      - target: JobFitKit
+    settings:
+      base:
+        PRODUCT_NAME: JobFitWidget
+        PRODUCT_BUNDLE_IDENTIFIER: com.sbharahap.JobFit.Widget
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "6.0"
+        DEVELOPMENT_TEAM: 2R786KVV88
+        CODE_SIGN_STYLE: Automatic
+        INFOPLIST_KEY_CFBundleDisplayName: JobFit
+        INFOPLIST_KEY_NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: Sources/JobFitWidget/JobFitWidget.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.application-groups:
+          - 2R786KVV88.group.com.sbharahap.JobFit
+
   JobFit:
     type: application
     platform: macOS
@@ -38,6 +64,7 @@ targets:
     dependencies:
       - target: JobFitKit
         embed: true
+      - target: JobFitWidget
     settings:
       base:
         # Hardened runtime is off. It is only needed for notarised distribution, and combined
@@ -49,6 +76,7 @@ targets:
         CURRENT_PROJECT_VERSION: "1"
         SWIFT_VERSION: "6.0"
         CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: 2R786KVV88
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
     # Without an explicit scheme, Xcode invents one per user on first open and it is not shared,
@@ -63,3 +91,7 @@ targets:
         # picked themselves. Personal documents stay on the device (brief 0.4).
         com.apple.security.app-sandbox: true
         com.apple.security.files.user-selected.read-write: true
+        # The widget runs in its own process, so the store has to live somewhere both can
+        # reach. The team prefix is part of the identifier (brief 17).
+        com.apple.security.application-groups:
+          - 2R786KVV88.group.com.sbharahap.JobFit
