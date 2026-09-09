@@ -63,6 +63,30 @@ public enum PostingStore {
             }
     }
 
+    /// Saves a posting, or updates the one already stored under the same id.
+    ///
+    /// `appliedAt` is deliberately never written here. Re-analysing a posting is a read, and if
+    /// this reset it, a posting the user had already applied to would reappear in the widget as
+    /// outstanding work (brief 17).
+    public static func track(_ posting: StoredJobPosting, at url: URL) throws {
+        let context = ModelContext(try container(at: url))
+        let id = posting.id
+        let existing = try context.fetch(FetchDescriptor<StoredJobPosting>(
+            predicate: #Predicate { $0.id == id })).first
+
+        if let existing {
+            existing.title = posting.title
+            existing.company = posting.company
+            existing.applyDeadline = posting.applyDeadline
+            existing.applyURL = posting.applyURL
+            existing.eligibilityOutcome = posting.eligibilityOutcome
+            existing.source = posting.source
+        } else {
+            context.insert(posting)
+        }
+        try context.save()
+    }
+
     public static func markApplied(id: String, at url: URL, date: Date = Date()) throws {
         let context = ModelContext(try container(at: url))
         let matches = try context.fetch(FetchDescriptor<StoredJobPosting>(

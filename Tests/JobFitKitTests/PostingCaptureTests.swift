@@ -1,0 +1,137 @@
+import Foundation
+import SwiftData
+import Testing
+@testable import JobFitKit
+
+/// Covers the step that turns an analysed posting into a tracked one (brief 13, 17).
+///
+/// The widget can only be as honest as what is written here: a company name invented at this
+/// point would look like the model had read it, and a date invented here would become a
+/// reminder. So the tests are mostly about absence surviving the trip.
+@Suite("Posting capture")
+struct PostingCaptureTests {
+    private func extraction(
+        title: String? = "AI Engineer",
+        company: String? = "Gojek",
+        deadline: String? = "2026-09-12",
+        applyURL: String? = "https://example.com/apply"
+    ) -> JobExtraction {
+        JobExtraction(
+            title: title,
+            company: company,
+            workplaceType: nil,
+            remoteScope: nil,
+            country: nil,
+            regionLabel: nil,
+            eligibility: .unclear,
+            eligibilitySignals: [],
+            employmentType: nil,
+            seniority: nil,
+            salaryMin: nil,
+            salaryMax: nil,
+            currency: nil,
+            salaryPeriod: .unspecified,
+            applyDeadline: deadline,
+            requiredSkills: [],
+            preferredSkills: [],
+            responsibilities: [],
+            applyURL: applyURL,
+            confidenceByField: [:],
+            eligibilityDecision: EligibilityDecision(
+                outcome: .pass, eligibility: .unclear,
+                regionCoverage: nil, reason: "", signals: []),
+            eligibilityDowngrade: nil)
+    }
+
+    private func store() throws -> URL {
+        let url = URL(fileURLWithPath: NSTemporaryDirectory())
+            .appendingPathComponent("capture-\(UUID().uuidString).store")
+        return url
+    }
+
+    @Test("the same posting text always gets the same id")
+    func identifierIsStable() {
+        let text = "We are hiring an AI Engineer at Gojek. Apply by 2026-09-12."
+        #expect(PostingCapture.identifier(forSource: text)
+            == PostingCapture.identifier(forSource: text))
+    }
+
+    @Test("two different postings get different ids")
+    func identifierSeparatesPostings() {
+        #expect(PostingCapture.identifier(forSource: "AI Engineer at Gojek")
+            != PostingCapture.identifier(forSource: "ML Engineer at Tokopedia"))
+    }
+
+    /// Text pasted twice from the same page differs in whitespace far more often than it differs
+    /// in content, and a leading newline must not produce a second copy in the widget.
+    @Test("whitespace differences do not create a second posting")
+    func identifierIgnoresWhitespace() {
+        #expect(PostingCapture.identifier(forSource: "AI  Engineer\n\nat Gojek")
+            == PostingCapture.identifier(forSource: " AI Engineer at Gojek "))
+    }
+
+    @Test("a posting that names no deadline is stored without one")
+    func absentDeadlineStaysAbsent() {
+        let record = PostingCapture.record(
+            from: extraction(deadline: nil), source: "text", sourceKind: "paste")
+        #expect(record.applyDeadline == nil)
+        #expect(record.deadlineDate == nil)
+    }
+
+    /// The one that matters most: a missing company must not become a plausible-looking one.
+    @Test("a posting that names no company is stored with none")
+    func absentCompanyIsNotInvented() {
+        let record = PostingCapture.record(
+            from: extraction(company: nil), source: "text", sourceKind: "paste")
+        #expect(record.company.isEmpty)
+    }
+
+    @Test("tracking the same posting twice leaves one row")
+    func trackingIsIdempotent() throws {
+        let url = try store()
+        let first = PostingCapture.record(from: extraction(), source: "same", sourceKind: "paste")
+        let second = PostingCapture.record(from: extraction(), source: "same", sourceKind: "paste")
+        try PostingStore.track(first, at: url)
+        try PostingStore.track(second, at: url)
+        #expect(try PostingStore.unapplied(at: url, limit: 10).count == 1)
+    }
+
+    /// Re-analysing a posting is a read, not an undo. If tracking cleared `appliedAt`, a posting
+    /// the user had already applied to would reappear in the widget as work still to do.
+    @Test("re-tracking an applied posting does not mark it unapplied again")
+    func trackingPreservesApplied() throws {
+        let url = try store()
+        let record = PostingCapture.record(from: extraction(), source: "same", sourceKind: "paste")
+        try PostingStore.track(record, at: url)
+        try PostingStore.markApplied(id: record.id, at: url)
+        #expect(try PostingStore.unapplied(at: url, limit: 10).isEmpty)
+
+        let again = PostingCapture.record(from: extraction(), source: "same", sourceKind: "paste")
+        try PostingStore.track(again, at: url)
+        #expect(try PostingStore.unapplied(at: url, limit: 10).isEmpty)
+    }
+
+    /// Re-analysing after the posting was edited should correct the stored copy, otherwise the
+    /// widget keeps showing a deadline the posting no longer states.
+    @Test("re-tracking updates the fields that changed")
+    func trackingUpdatesFields() throws {
+        let url = try store()
+        try PostingStore.track(
+            PostingCapture.record(
+                from: extraction(deadline: "2026-09-12"), source: "same", sourceKind: "paste"),
+            at: url)
+        try PostingStore.track(
+            PostingCapture.record(
+                from: extraction(deadline: nil), source: "same", sourceKind: "paste"),
+            at: url)
+
+        let stored = try #require(try PostingStore.unapplied(at: url, limit: 10).first)
+        #expect(stored.deadline == nil)
+    }
+
+    @Test("the source kind is recorded, so a posting can be traced back to how it arrived")
+    func sourceKindIsKept() {
+        let record = PostingCapture.record(from: extraction(), source: "t", sourceKind: "screenshot")
+        #expect(record.source == "screenshot")
+    }
+}

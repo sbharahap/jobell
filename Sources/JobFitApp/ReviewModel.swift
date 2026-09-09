@@ -32,6 +32,18 @@ final class ReviewModel {
     /// Requirements from the posting being tailored against. Typed in for now; a later screen
     /// will fill this from an analysed posting.
     var requirements: String = ""
+
+    // MARK: - The posting
+
+    /// The posting's own text, however it arrived. Kept because the id is a fingerprint of it,
+    /// so re-analysing the same posting updates one row instead of adding another.
+    var postingText: String = ""
+    var postingKind = "paste"
+    /// What analysis found. nil until a posting has been analysed.
+    var extraction: JobExtraction?
+    var postingMessage: String?
+    /// Set once the user takes the tracking decision, so the button can say it is done.
+    var isTracked = false
     var exportMessage: String?
     /// Problems in the source file that no parser can repair, shown rather than swallowed
     /// (brief 10).
@@ -170,6 +182,78 @@ final class ReviewModel {
             indexMessage = "Brought \(moved) passages over from your earlier index."
         }
         indexedChunks = (try? store.chunks().count) ?? 0
+    }
+
+    /// Reads the posting, then fills the requirements box from what it found.
+    ///
+    /// Saves nothing. Tracking is a separate press, so analysing a posting out of curiosity does
+    /// not put it on the user's list of things to apply to (brief 0.5).
+    func analysePosting() async {
+        let source = postingText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !source.isEmpty else { return }
+        stage = .working("Reading the posting")
+        postingMessage = nil
+        isTracked = false
+
+        do {
+            let result = try await JobExtractor().extract(from: source)
+            extraction = result.extraction
+            // The requirements box stops being something to type by hand. It stays editable:
+            // the extraction can be wrong, and the user is the one who can tell.
+            let found = result.extraction.requiredSkills
+                + result.extraction.preferredSkills
+                + result.extraction.responsibilities
+            if !found.isEmpty { requirements = found.joined(separator: "\n") }
+            postingMessage = Self.summary(of: result.extraction, found: found.count)
+            stage = .setup
+        } catch {
+            extraction = nil
+            stage = .setup
+            postingMessage = (error as? LocalizedError)?.errorDescription
+                ?? "Could not read the posting: \(error)"
+        }
+    }
+
+    /// Names what was found and, just as plainly, what was not.
+    ///
+    /// The absences are the point: a missing deadline is why no reminder can be scheduled, and
+    /// saying so here is cheaper than the user wondering later (brief 13).
+    private static func summary(of extraction: JobExtraction, found: Int) -> String {
+        var parts = ["Read \(found) requirement\(found == 1 ? "" : "s")."]
+        if extraction.company?.isEmpty ?? true { parts.append("No company name stated.") }
+        if extraction.applyDeadline == nil {
+            parts.append("No deadline stated, so none is stored and none can be reminded about.")
+        }
+        return parts.joined(separator: " ")
+    }
+
+    /// Saves the posting so the widget can show it. Reversible, and the user asked for it.
+    func trackPosting() {
+        guard let extraction else { return }
+        let record = PostingCapture.record(
+            from: extraction,
+            source: postingText.trimmingCharacters(in: .whitespacesAndNewlines),
+            sourceKind: postingKind)
+        do {
+            try PostingStore.track(record, at: KnowledgeStore.defaultURL())
+            isTracked = true
+            postingMessage = "Tracking this posting. It is now in the widget."
+        } catch {
+            postingMessage = "Could not save the posting: \(error.localizedDescription)"
+        }
+    }
+
+    /// Reads a posting out of screenshots, using the same OCR path the eval set measures.
+    func readPosting(fromScreenshots urls: [URL]) async {
+        stage = .working("Reading the screenshots")
+        do {
+            postingText = try await ScreenshotOCR.recognizeText(at: urls)
+            postingKind = "screenshot"
+            postingMessage = "Read \(urls.count) image\(urls.count == 1 ? "" : "s"). Check the text before analysing."
+        } catch {
+            postingMessage = "Could not read the screenshots: \(error.localizedDescription)"
+        }
+        stage = .setup
     }
 
     func generateSuggestions() async {

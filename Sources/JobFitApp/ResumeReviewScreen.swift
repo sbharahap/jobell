@@ -91,6 +91,11 @@ struct ResumeReviewScreen: View {
 
 private struct StartPanel: View {
     @Bindable var model: ReviewModel
+    @State private var urlInput = ""
+    /// Set while the user is being asked to approve one fetch, to one host. Cleared either way,
+    /// so approval never carries over to the next address (brief 0.4).
+    @State private var pendingHost: String?
+    @State private var pendingURL: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -155,9 +160,53 @@ private struct StartPanel: View {
 
             if model.document != nil {
                 Divider()
-                Text("3. What the posting asks for")
+                Text("3. The job posting")
                     .font(.headline)
-                Text("Paste the requirements from the job advert, one per line. They decide what each rewrite leads with; nothing here is ever claimed on your behalf.")
+                Text("Paste it, read it from screenshots, or fetch it from its address. Analysing it fills in the requirements below and lets you track it in the widget.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                HStack(spacing: 8) {
+                    Button("Screenshots...") { chooseScreenshots() }
+                    TextField("https://...", text: $urlInput)
+                        .textFieldStyle(.roundedBorder)
+                    Button("Fetch") { askBeforeFetching() }
+                        .disabled(urlInput.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+
+                TextEditor(text: $model.postingText)
+                    .font(.body.monospaced())
+                    .frame(height: 140)
+                    .border(.quaternary)
+
+                HStack(spacing: 10) {
+                    Button("Analyse posting") {
+                        model.postingKind = model.postingKind == "paste" ? "paste" : model.postingKind
+                        Task { await model.analysePosting() }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(model.postingText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+
+                    if let extraction = model.extraction {
+                        Button(model.isTracked ? "Tracked" : "Track this posting") {
+                            model.trackPosting()
+                        }
+                        .disabled(model.isTracked)
+                        Text(trackingHint(extraction))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+
+                if let message = model.postingMessage {
+                    Text(message)
+                        .font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                Divider()
+                Text("4. What the posting asks for")
+                    .font(.headline)
+                Text("Filled in by the analysis above, and yours to correct. They decide what each rewrite leads with; nothing here is ever claimed on your behalf.")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 TextEditor(text: $model.requirements)
@@ -175,6 +224,60 @@ private struct StartPanel: View {
         .padding(28)
         .frame(maxWidth: 620, alignment: .leading)
         .task { model.refreshIndexCount() }
+        // Named per fetch, and dismissed either way, so agreeing once does not agree to the next
+        // address (brief 0.4).
+        .alert("Fetch this posting?", isPresented: .constant(pendingHost != nil)) {
+            Button("Cancel", role: .cancel) { pendingHost = nil; pendingURL = nil }
+            Button("Fetch") {
+                let target = pendingURL
+                pendingHost = nil
+                pendingURL = nil
+                if let target { Task { await fetchPosting(target) } }
+            }
+        } message: {
+            Text("This sends one request to \(pendingHost ?? "") to read the posting. Nothing from your own documents is sent, now or ever.")
+        }
+    }
+
+    /// Says why a reminder may not be schedulable, at the moment the posting is tracked rather
+    /// than later when nothing appears (brief 13).
+    private func trackingHint(_ extraction: JobExtraction) -> String {
+        extraction.applyDeadline == nil
+            ? "No deadline stated, so it will show without a countdown."
+            : "Deadline \(extraction.applyDeadline ?? "")."
+    }
+
+    private func askBeforeFetching() {
+        let text = urlInput.trimmingCharacters(in: .whitespaces)
+        do {
+            pendingHost = try PostingFetcher.host(of: text)
+            pendingURL = text
+        } catch {
+            model.postingMessage = (error as? LocalizedError)?.errorDescription
+                ?? error.localizedDescription
+        }
+    }
+
+    private func fetchPosting(_ text: String) async {
+        do {
+            model.postingText = try await PostingFetcher.fetch(text)
+            model.postingKind = "url"
+            model.postingMessage = "Fetched. Check the text before analysing."
+        } catch {
+            model.postingMessage = (error as? LocalizedError)?.errorDescription
+                ?? error.localizedDescription
+        }
+    }
+
+    private func chooseScreenshots() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.allowsMultipleSelection = true
+        panel.allowedContentTypes = [.png, .jpeg, .image]
+        panel.prompt = "Read"
+        panel.message = "Choose the screenshots of the posting. Several at once is fine; they are read in the order you pick them."
+        guard panel.runModal() == .OK, !panel.urls.isEmpty else { return }
+        Task { await model.readPosting(fromScreenshots: panel.urls) }
     }
 
     private func chooseDocuments() {
