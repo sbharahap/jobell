@@ -850,3 +850,65 @@ struct DuplicateRewriteTests {
         #expect(out.rejectionReason == nil)
     }
 }
+
+@Suite("LaTeX export")
+struct LaTeXExportTests {
+    /// A resume class beside the template is part of the document. LaTeX looks for it next to
+    /// the file it compiles, so without carrying it along the compile fails on line one with
+    /// "File `resume.cls' not found" for something the user did in fact supply.
+    @Test("class and style files travel with the template")
+    func classFilesCopied() throws {
+        let root = URL(fileURLWithPath: NSTemporaryDirectory())
+            .appendingPathComponent("jobfit-export-\(UUID().uuidString)")
+        let templateDirectory = root.appendingPathComponent("template")
+        let output = root.appendingPathComponent("out")
+        try FileManager.default.createDirectory(at: templateDirectory, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        try "\\ProvidesClass{resume}".write(
+            to: templateDirectory.appendingPathComponent("resume.cls"),
+            atomically: true, encoding: .utf8)
+
+        let template = ResumeTemplate(
+            id: "t",
+            rawSource: "\\documentclass{resume}\n\\begin{document}\n\\item Something.\n\\end{document}",
+            sourceDirectory: templateDirectory)
+
+        // Compiling needs an engine, which a machine running the tests may not have. The copy
+        // itself is what this checks, so a missing engine is not a failure of it.
+        _ = try? PDFExporter().export(
+            template: template,
+            session: TailoringSession(suggestions: []),
+            to: output.appendingPathComponent("r.pdf"))
+
+        let copied = FileManager.default.fileExists(
+            atPath: output.appendingPathComponent("resume.cls").path)
+        #expect(copied)
+    }
+
+    /// Export writes a copy and never touches the file the user chose.
+    @Test("the original template file is not modified")
+    func originalUntouched() throws {
+        let root = URL(fileURLWithPath: NSTemporaryDirectory())
+            .appendingPathComponent("jobfit-untouched-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let source = "\\documentclass{article}\n\\begin{document}\n\\item Original.\n\\end{document}"
+        let templateFile = root.appendingPathComponent("resume.tex")
+        try source.write(to: templateFile, atomically: true, encoding: .utf8)
+
+        let template = ResumeTemplate(id: "t", rawSource: source, sourceDirectory: root)
+        var suggestion = Suggestion(
+            id: "s", anchorRange: AnchorRange(location: 0, length: 1, slotID: template.slots()[0].id),
+            originalText: "Original.", proposedText: "Rewritten.", reason: "", evidenceIds: ["c1"])
+        suggestion.apply(.accepted)
+        _ = try? PDFExporter().export(
+            template: template,
+            session: TailoringSession(suggestions: [suggestion]),
+            to: root.appendingPathComponent("built/r.pdf"))
+
+        #expect(try String(contentsOf: templateFile, encoding: .utf8) == source)
+    }
+}

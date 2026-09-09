@@ -82,15 +82,33 @@ if args.count >= 2, args[1] == "--ingest" {
 if args.count >= 3, args[1] == "--latex-pdf" {
     // Substitutes nothing and compiles the template as-is, to check the engine and the
     // document before any tailoring is involved.
-    let source = try String(contentsOfFile: args[2], encoding: .utf8)
-    let template = ResumeTemplate(id: "user", rawSource: source)
+    let input = URL(fileURLWithPath: args[2])
+    let template = ResumeTemplate(
+        id: "user",
+        rawSource: try String(contentsOf: input, encoding: .utf8),
+        sourceDirectory: input.deletingLastPathComponent())
     let out = URL(fileURLWithPath: args.count >= 4 ? args[3] : "resume-latex.pdf")
     guard let engine = PDFExporter.locateEngine() else {
         print("tidak ada engine LaTeX")
         exit(1)
     }
     print("engine: \(engine.path)")
-    let session = TailoringSession(suggestions: [])
+    // Optional: swap one slot's text, to prove substitution and compilation together.
+    var suggestions: [Suggestion] = []
+    if args.count >= 6, args[4] == "--replace" {
+        let slots = template.slots()
+        if let index = Int(args[5]), index < slots.count {
+            var suggestion = Suggestion(
+                id: "s", anchorRange: AnchorRange(location: 0, length: 1, slotID: slots[index].id),
+                originalText: slots[index].text,
+                proposedText: args.count >= 7 ? args[6] : "SUBSTITUTED LINE",
+                reason: "", evidenceIds: ["c1"]
+            )
+            suggestion.apply(.accepted)
+            suggestions.append(suggestion)
+        }
+    }
+    let session = TailoringSession(suggestions: suggestions)
     do {
         let url = try PDFExporter().export(template: template, session: session, to: out)
         print("wrote \(url.path)")

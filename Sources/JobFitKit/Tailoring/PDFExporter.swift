@@ -127,6 +127,21 @@ public struct PDFExporter: Sendable {
         try render(template: template, suggestions: session.suggestions)
             .write(to: texURL, atomically: true, encoding: .utf8)
 
+        // A resume class or style file sitting beside the template is part of the document, and
+        // LaTeX looks for it next to the file it is compiling. Without copying it the compile
+        // fails on line one with "File `resume.cls' not found", which is a confusing error for
+        // something the user did supply.
+        if let templateDirectory = template.sourceDirectory {
+            let siblings = (try? FileManager.default.contentsOfDirectory(
+                at: templateDirectory, includingPropertiesForKeys: nil)) ?? []
+            for file in siblings where ["cls", "sty", "bst"].contains(file.pathExtension.lowercased()) {
+                let target = workingDirectory.appendingPathComponent(file.lastPathComponent)
+                if !FileManager.default.fileExists(atPath: target.path) {
+                    try? FileManager.default.copyItem(at: file, to: target)
+                }
+            }
+        }
+
         let process = Process()
         process.executableURL = engine
         process.arguments = Self.arguments(

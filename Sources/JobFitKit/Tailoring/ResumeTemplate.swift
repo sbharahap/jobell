@@ -15,11 +15,15 @@ public struct ResumeTemplate: Codable, Sendable {
     public let format: Format
     /// The file exactly as the user wrote it. Never mutated; export writes a copy.
     public let rawSource: String
+    /// Where the template file lives, so class and style files beside it can travel with it
+    /// when the document is compiled somewhere else.
+    public let sourceDirectory: URL?
 
-    public init(id: String, format: Format = .latex, rawSource: String) {
+    public init(id: String, format: Format = .latex, rawSource: String, sourceDirectory: URL? = nil) {
         self.id = id
         self.format = format
         self.rawSource = rawSource
+        self.sourceDirectory = sourceDirectory
     }
 
     /// One replaceable piece of text, and where its content sits in the source.
