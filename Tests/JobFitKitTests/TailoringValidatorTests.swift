@@ -1,3 +1,4 @@
+import CoreText
 import Foundation
 import Testing
 @testable import JobFitKit
