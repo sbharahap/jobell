@@ -134,6 +134,10 @@ private struct StartPanel: View {
             if let summary = model.sourceSummary {
                 Label(summary, systemImage: "doc.text.magnifyingglass")
                     .font(.caption).foregroundStyle(.secondary)
+                Label(model.exportRouteDescription, systemImage: "square.and.arrow.down")
+                    .font(.caption)
+                    .foregroundStyle(model.exportRoute == .nativeBecauseNoEngine ? .orange : .secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             if !model.sourceWarnings.isEmpty {

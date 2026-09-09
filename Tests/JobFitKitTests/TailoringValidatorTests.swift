@@ -912,3 +912,64 @@ struct LaTeXExportTests {
         #expect(try String(contentsOf: templateFile, encoding: .utf8) == source)
     }
 }
+
+@Suite("Slot identity")
+struct SlotIdentityTests {
+    let source = """
+    \\begin{rSection}{WORK EXPERIENCE}
+    {\\bf Engineer} - Somewhere \\hfill {2024 - 2025}
+     \\begin{itemize}
+        \\itemsep -3pt {}
+        \\item First thing done, described at some length so it is clearly one line.
+        \\item Second thing done, also described at length to be unmistakable.
+     \\end{itemize}
+    \\end{rSection}
+    \\begin{rSection}{PROJECTS}
+    \\textbf{PROJECT ONE}
+     \\begin{itemize}
+        \\item Built a U\\textsuperscript{2}-Net segmentation stage for detection work.
+     \\end{itemize}
+    \\end{rSection}
+    """
+
+    /// Two independent passes over the same file assign slot ids: the parser, which produces
+    /// the lines tailoring rewrites, and the template, which produces the slots export
+    /// substitutes into. If they disagree, an approved line is written into the wrong bullet or
+    /// silently into none, and nothing else in the pipeline would notice.
+    @Test("parser lines and template slots agree, id for id")
+    func idsAgree() {
+        let slots = ResumeTemplate(id: "t", rawSource: source).slots()
+        let lines = LaTeXResumeParser().parse(source).tailorableLines
+        #expect(slots.count == lines.count)
+
+        let byID = Dictionary(slots.map { ($0.id, $0.text) }, uniquingKeysWith: { first, _ in first })
+        for line in lines {
+            guard let slotID = line.anchorRange.slotID, let slotText = byID[slotID] else {
+                Issue.record("line has no matching slot: \(line.text)"); continue
+            }
+            // The template keeps LaTeX markup and the parser does not, so both are flattened
+            // before comparing: "U\textsuperscript{2}-Net" and "U2-Net" are the same line.
+            func key(_ text: String) -> String {
+                LaTeXResumeParser.stripMarkup(text).lowercased().filter { $0.isLetter || $0.isNumber }
+            }
+            #expect(key(slotText) == key(line.text), "slot \(slotID) does not match its line")
+        }
+    }
+
+    /// The consequence, checked directly: an approved rewrite lands on its own bullet.
+    @Test("an approved rewrite substitutes into the right slot")
+    func substitutionLandsCorrectly() {
+        let template = ResumeTemplate(id: "t", rawSource: source)
+        let lines = LaTeXResumeParser().parse(source).tailorableLines
+        var suggestion = Suggestion(
+            id: "s", anchorRange: lines[1].anchorRange,
+            originalText: lines[1].text, proposedText: "REWRITTEN SECOND LINE",
+            reason: "", evidenceIds: ["c1"])
+        suggestion.apply(.accepted)
+
+        let rendered = PDFExporter().render(template: template, suggestions: [suggestion])
+        #expect(rendered.contains("\\item REWRITTEN SECOND LINE"))
+        #expect(rendered.contains("\\item First thing done"))
+        #expect(rendered.contains("U\\textsuperscript{2}-Net"))
+    }
+}

@@ -234,6 +234,34 @@ That is detectable in the chunk text deterministically, and it closes a gap the 
 
 ## Resume export
 
+Two routes, chosen by what the user's resume is.
+
+**A LaTeX resume goes through their own template.** Approved lines are substituted into the
+slots that already exist and the document is compiled; no layout is inferred and nothing about
+the file's structure is rewritten. Justified text, right-aligned dates and working hyperlinks all
+come from the template rather than being reconstructed, which is why this is the preferred route:
+the native renderer had to chase each of those separately and kept finding new cases.
+
+Any `.cls`, `.sty` or `.bst` file beside the template is copied into the build directory, since
+LaTeX resolves those relative to the file it compiles.
+
+```sh
+brew install tectonic     # no administrator password, single binary
+./.build/debug/jobfit-eval --latex-pdf datasets/templates/resume.tex out.pdf
+./.build/debug/jobfit-eval --slot-check datasets/templates/resume.tex
+```
+
+`--slot-check` verifies the invariant everything else rests on: the parser that produces the
+lines tailoring rewrites and the template that produces the slots export substitutes into must
+assign the same ids to the same text. If they drift, an approved line lands in the wrong bullet
+and nothing else would notice.
+
+**Anything else is drawn directly**, which is also the fallback when a LaTeX resume is loaded on
+a machine with no engine installed. The app says which route it will take before the user starts
+reviewing.
+
+## Native export
+
 ```sh
 ./.build/debug/jobfit-eval --parse-resume datasets/templates/resume.tex
 ./.build/debug/jobfit-eval --render-pdf   datasets/templates/resume.tex out.pdf

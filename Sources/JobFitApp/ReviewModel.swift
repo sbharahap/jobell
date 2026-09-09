@@ -26,6 +26,9 @@ final class ReviewModel {
     var document: ResumeDocument?
     var session = TailoringSession(suggestions: [])
     var templateURL: URL?
+    /// Set when the resume came from LaTeX. Export then substitutes into the user's own
+    /// template and compiles it, which keeps their layout exactly rather than rebuilding it.
+    var latexTemplate: ResumeTemplate?
     /// Requirements from the posting being tailored against. Typed in for now; a later screen
     /// will fill this from an analysed posting.
     var requirements: String = ""
@@ -38,6 +41,30 @@ final class ReviewModel {
     var sourceSummary: String?
     var indexedChunks = 0
     var indexMessage: String?
+
+    /// How the finished document will be produced, decided when the resume is loaded so the
+    /// user knows before they spend time reviewing.
+    enum ExportRoute {
+        /// Substitute into the user's own template and compile it. Their layout, exactly.
+        case latex
+        /// Draw the document directly. For anyone without a LaTeX resume, which is most people.
+        case native
+        /// A LaTeX resume but no engine installed, so it falls back rather than failing.
+        case nativeBecauseNoEngine
+    }
+
+    var exportRoute: ExportRoute = .native
+
+    var exportRouteDescription: String {
+        switch exportRoute {
+        case .latex:
+            "Export will substitute your approved lines into your own LaTeX template and compile it, so the layout stays exactly as you designed it."
+        case .native:
+            "Export will draw the document directly, in a single column at up to two pages."
+        case .nativeBecauseNoEngine:
+            "This is a LaTeX resume, but no LaTeX engine was found, so export will draw the document directly instead of using your template. Install one with `brew install tectonic` to keep your own layout."
+        }
+    }
 
     /// The document as it would be exported: every accepted and manually edited line applied,
     /// every rejected one left alone. Shown live so the user always sees the whole resume as it
@@ -61,8 +88,13 @@ final class ReviewModel {
     func loadTemplate(_ url: URL) {
         do {
             sourceWarnings = []
+            latexTemplate = nil
             if url.pathExtension.lowercased() == "tex" {
-                document = LaTeXResumeParser().parse(try String(contentsOf: url, encoding: .utf8))
+                let source = try String(contentsOf: url, encoding: .utf8)
+                document = LaTeXResumeParser().parse(source)
+                latexTemplate = ResumeTemplate(
+                    id: url.lastPathComponent, rawSource: source,
+                    sourceDirectory: url.deletingLastPathComponent())
             } else {
                 let text = try DocumentIngestor().extractText(from: url)
                 let result = PlainTextResumeParser().parse(text)
@@ -80,8 +112,15 @@ final class ReviewModel {
             // whether the reading matches the document in front of them.
             let sections = document.sections.count
             let bullets = document.tailorableLines.count
-            let source = url.pathExtension.lowercased() == "tex" ? "LaTeX source" : "extracted text"
+            let source = latexTemplate != nil ? "LaTeX source" : "extracted text"
             sourceSummary = "Read \(sections) section\(sections == 1 ? "" : "s") and \(bullets) editable line\(bullets == 1 ? "" : "s") from the \(source)."
+            if latexTemplate != nil {
+                exportRoute = PDFExporter.locateEngine() == nil
+                    ? .nativeBecauseNoEngine
+                    : .latex
+            } else {
+                exportRoute = .native
+            }
             // Stays on the form: the requirements are still to come.
             stage = .setup
         } catch {
@@ -162,12 +201,22 @@ final class ReviewModel {
     }
 
     func exportPDF(to url: URL) {
-        guard let previewDocument else { return }
         do {
+            if case .latex = exportRoute, let template = latexTemplate {
+                // Only reviewed suggestions reach the template, and a rejected one carries the
+                // original line, so nothing unapproved can be substituted in.
+                let written = try PDFExporter().export(
+                    template: template, session: session, to: url)
+                exportMessage = "Saved to \(written.lastPathComponent) from your LaTeX template."
+                return
+            }
+            guard let previewDocument else { return }
             let data = try ResumePDFRenderer(maxPages: 2).render(previewDocument)
             try data.write(to: url)
             exportMessage = "Saved to \(url.lastPathComponent)."
         } catch {
+            // Brief 16.3: a failed compile says what went wrong rather than leaving a broken
+            // or missing file with no explanation.
             exportMessage = error.localizedDescription
         }
     }

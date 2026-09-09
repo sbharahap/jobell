@@ -257,7 +257,7 @@ public struct LaTeXResumeParser: Sendable {
     /// Commands that wrap text keep their content (`\textbf{Python}` becomes "Python"); commands
     /// that only affect layout are dropped. `\href{url}{label}` keeps the label, since a URL in
     /// the middle of a sentence is noise to a reader and to a parser.
-    static func stripMarkup(_ text: String) -> String {
+    public static func stripMarkup(_ text: String) -> String {
         var out = text
 
         // \href{url}{label} -> label

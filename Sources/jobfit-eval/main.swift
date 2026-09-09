@@ -175,6 +175,39 @@ if args.count == 3, args[1] == "--parse-resume" {
     exit(0)
 }
 
+if args.count == 3, args[1] == "--slot-check" {
+    // The two paths must agree, or an approved line lands in the wrong bullet.
+    let url = URL(fileURLWithPath: args[2])
+    let source = try String(contentsOf: url, encoding: .utf8)
+    let slots = ResumeTemplate(id: "t", rawSource: source).slots()
+    let lines = LaTeXResumeParser().parse(source).tailorableLines
+
+    var mismatches = 0
+    let slotByID = Dictionary(slots.map { ($0.id, $0.text) }, uniquingKeysWith: { a, _ in a })
+    for line in lines {
+        guard let slotID = line.anchorRange.slotID else {
+            print("BARIS TANPA SLOT: \(line.text.prefix(60))"); mismatches += 1; continue
+        }
+        guard let slotText = slotByID[slotID] else {
+            print("SLOT TIDAK ADA: \(slotID)"); mismatches += 1; continue
+        }
+        // The template keeps LaTeX markup and the parser does not, so both sides are flattened
+        // the same way before comparing. Without this, "U\textsuperscript{2}-Net" and "U2-Net"
+        // read as different lines when they are the same one.
+        func key(_ s: String) -> String {
+            LaTeXResumeParser.stripMarkup(s).lowercased().filter { $0.isLetter || $0.isNumber }
+        }
+        if !key(slotText).contains(key(line.text).prefix(40)) {
+            print("TIDAK COCOK \(slotID):")
+            print("   template: \(slotText.prefix(70))")
+            print("   parser  : \(line.text.prefix(70))")
+            mismatches += 1
+        }
+    }
+    print("slot template: \(slots.count)  baris parser: \(lines.count)  tidak cocok: \(mismatches)")
+    exit(mismatches == 0 ? 0 : 1)
+}
+
 if args.count == 3, args[1] == "--slots" {
     let source = try String(contentsOfFile: args[2], encoding: .utf8)
     let template = ResumeTemplate(id: "user", rawSource: source)
