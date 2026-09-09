@@ -330,6 +330,12 @@ public struct ResumePDFRenderer: Sendable {
         var origins = [CGPoint](repeating: .zero, count: lines.count)
         CTFrameGetLineOrigins(frame, CFRange(location: 0, length: 0), &origins)
 
+        // Line origins come back relative to the path's bounding box, not the page: the first
+        // line of a frame inset by 44pt reports y near the frame height, not near the page top.
+        // CTFrameDraw applies that offset itself, and drawing by hand does not, so every rule
+        // landed 44pt low and struck through a paragraph four lines below its heading.
+        let offset = bounds.origin
+
         context.saveGState()
         // Darker and thicker than the first attempt, which was a 0.5pt line at 28% grey and
         // effectively invisible on screen, and set further below the baseline so it reads as a
@@ -343,7 +349,7 @@ public struct ResumePDFRenderer: Sendable {
             else { continue }
             var descent: CGFloat = 0
             _ = CTLineGetTypographicBounds(line, nil, &descent, nil)
-            let y = (origins[index].y - descent - 3.5).rounded() + 0.5
+            let y = (origins[index].y + offset.y - descent - 3.5).rounded() + 0.5
             context.move(to: CGPoint(x: bounds.minX, y: y))
             context.addLine(to: CGPoint(x: bounds.maxX, y: y))
         }
@@ -356,11 +362,13 @@ public struct ResumePDFRenderer: Sendable {
     /// Rects come from the laid-out runs rather than being estimated, so a link stays on its
     /// words when the tightening ladder changes sizes or a line wraps differently.
     static func addLinkAnnotations(
-        _ frame: CTFrame, in context: CGContext, attributed: NSAttributedString
+        _ frame: CTFrame, in context: CGContext, bounds: CGRect, attributed: NSAttributedString
     ) {
         guard let lines = CTFrameGetLines(frame) as? [CTLine], !lines.isEmpty else { return }
         var origins = [CGPoint](repeating: .zero, count: lines.count)
         CTFrameGetLineOrigins(frame, CFRange(location: 0, length: 0), &origins)
+        // Same correction as the rules: these origins are relative to the path box.
+        let frameOrigin = bounds.origin
 
         for (lineIndex, line) in lines.enumerated() {
             guard let runs = CTLineGetGlyphRuns(line) as? [CTRun] else { continue }
@@ -372,13 +380,12 @@ public struct ResumePDFRenderer: Sendable {
                 guard let url = attributes[linkURLKey] as? String,
                       let target = URL(string: url) else { continue }
                 let range = CTRunGetStringRange(run)
-                var offset: CGFloat = 0
-                let start = CTLineGetOffsetForStringIndex(line, range.location, &offset)
+                let start = CTLineGetOffsetForStringIndex(line, range.location, nil)
                 let end = CTLineGetOffsetForStringIndex(
                     line, range.location + range.length, nil)
                 let rect = CGRect(
-                    x: origins[lineIndex].x + start,
-                    y: origins[lineIndex].y - descent,
+                    x: origins[lineIndex].x + frameOrigin.x + start,
+                    y: origins[lineIndex].y + frameOrigin.y - descent,
                     width: end - start,
                     height: ascent + descent)
                 context.setURL(target as CFURL, for: rect)
@@ -404,7 +411,7 @@ public struct ResumePDFRenderer: Sendable {
             let frame = CTFramesetterCreateFrame(framesetter, CFRange(location: start, length: 0), path, nil)
             CTFrameDraw(frame, context)
             drawSectionRules(frame, in: context, bounds: bounds, attributed: attributed)
-            addLinkAnnotations(frame, in: context, attributed: attributed)
+            addLinkAnnotations(frame, in: context, bounds: bounds, attributed: attributed)
             let visible = CTFrameGetVisibleStringRange(frame)
             context.endPDFPage()
             if visible.length == 0 { break }

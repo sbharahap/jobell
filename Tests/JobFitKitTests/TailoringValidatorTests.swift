@@ -781,3 +781,33 @@ struct LinkAndLayoutTests {
         #expect(links.first?.url == "a@b.com")
     }
 }
+
+@Suite("Frame coordinates")
+struct FrameCoordinateTests {
+    /// The bug this guards: line origins come back relative to the path's bounding box, not the
+    /// page. CTFrameDraw applies that offset itself and hand-drawn decoration does not, so every
+    /// section rule landed 44pt low and struck through a paragraph four lines below its heading.
+    @Test("line origins are relative to the path box, not the page")
+    func originsAreRelativeToPath() {
+        let text = NSAttributedString(string: "one\ntwo\n", attributes: [
+            kCTFontAttributeName as NSAttributedString.Key:
+                CTFontCreateWithName("Helvetica" as CFString, 12, nil),
+        ])
+        let bounds = CGRect(x: 44, y: 44, width: 500, height: 700)
+        let setter = CTFramesetterCreateWithAttributedString(text)
+        let frame = CTFramesetterCreateFrame(
+            setter, CFRange(location: 0, length: 0),
+            CGPath(rect: bounds, transform: nil), nil)
+        guard let lines = CTFrameGetLines(frame) as? [CTLine], !lines.isEmpty else {
+            Issue.record("no lines"); return
+        }
+        var origins = [CGPoint](repeating: .zero, count: lines.count)
+        CTFrameGetLineOrigins(frame, CFRange(location: 0, length: 0), &origins)
+
+        // Relative to the box: x starts at 0, not at the 44pt left margin.
+        #expect(origins[0].x == 0)
+        // And y sits just under the box height, not just under the page top.
+        #expect(origins[0].y < bounds.height)
+        #expect(origins[0].y > bounds.height - 40)
+    }
+}
