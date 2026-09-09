@@ -15,6 +15,11 @@ cd "$(dirname "$0")/.."
 LSR=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 
+# Regenerate first. project.yml is the source of truth for entitlements and target settings,
+# and building without this silently uses whatever the last generate produced - which once left
+# the app signed with a sandbox that project.yml had already turned off.
+xcodegen generate >/dev/null
+
 xcodebuild -project JobFit.xcodeproj -scheme JobFit -configuration Debug build \
   | grep -E 'error:|warning: .*(deprecated|unused)|BUILD' || true
 

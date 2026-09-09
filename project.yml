@@ -90,9 +90,16 @@ targets:
     entitlements:
       path: Sources/JobFitApp/JobFit.entitlements
       properties:
-        # Sandboxed, and the only thing it may reach outside its container is a file the user
-        # picked themselves. Personal documents stay on the device (brief 0.4).
-        com.apple.security.app-sandbox: true
+        # Not sandboxed, deliberately. The sandbox hides /opt/homebrew from the app, so
+        # PDFExporter.locateEngine finds no LaTeX engine and export falls back to the native
+        # renderer - the one whose layout faults are why the LaTeX route was built. The user
+        # chose their own template over the sandbox.
+        #
+        # This does not weaken brief 0.4: what keeps personal data on the device is that there
+        # is no server and only one outbound call, to a public job page, behind a consent
+        # alert. The sandbox was never what enforced that. The widget extension stays sandboxed
+        # - extensions must be - and both reach the same App Group container.
+        com.apple.security.app-sandbox: false
         com.apple.security.files.user-selected.read-write: true
         # Outbound only, used by one code path: PostingFetcher, behind a per-fetch alert that
         # names the host. Brief 0.4 permits public job sources and nothing else; documents and
