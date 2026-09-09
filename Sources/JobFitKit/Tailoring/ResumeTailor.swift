@@ -44,7 +44,9 @@ public struct ResumeTailor: Sendable {
         let evidenceChunks = Dictionary(
             candidates.map { ($0.chunkID, $0.text) }, uniquingKeysWith: { first, _ in first }
         )
-        let validator = TailoringValidator(evidenceChunks: evidenceChunks, vocabulary: vocabulary)
+        let validator = TailoringValidator(
+            evidenceChunks: evidenceChunks, vocabulary: vocabulary,
+            otherLines: lines.map(\.text))
         let requirementText = requirements.joined(separator: "; ")
 
         let start = ContinuousClock.now
@@ -96,7 +98,9 @@ public struct ResumeTailor: Sendable {
         let evidenceChunks = Dictionary(
             candidates.map { ($0.chunkID, $0.text) }, uniquingKeysWith: { first, _ in first }
         )
-        let validator = TailoringValidator(evidenceChunks: evidenceChunks, vocabulary: vocabulary)
+        let validator = TailoringValidator(
+            evidenceChunks: evidenceChunks, vocabulary: vocabulary,
+            otherLines: lines.map(\.text))
         let requirementText = requirements.joined(separator: "; ")
 
         var out: [Suggestion] = []

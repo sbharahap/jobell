@@ -812,3 +812,41 @@ struct FrameCoordinateTests {
         #expect(origins[0].y > bounds.height - 40)
     }
 }
+
+@Suite("Duplicate rewrites")
+struct DuplicateRewriteTests {
+    let evidence = ["c1": "Built LLM pipelines with structured outputs and prompt-level guardrails. "
+        + "Built end-to-end AI pipelines, from data preparation and model training through "
+        + "optimization and deployment to iOS and macOS with on-device inference."]
+
+    /// Seen on the real resume: one bullet was rewritten into a copy of the next one, and the
+    /// exported document carried the same sentence twice. Nothing is invented, so the claim
+    /// checks pass it, and it is still wrong.
+    @Test("a rewrite that copies another bullet is rejected")
+    func duplicateRejected() {
+        let other = "Built end-to-end AI pipelines, from data preparation and model training through optimization and deployment to iOS and macOS with on-device inference."
+        let validator = TailoringValidator(evidenceChunks: evidence, otherLines: [
+            "Built LLM pipelines with structured outputs and prompt-level guardrails.", other,
+        ])
+        let out = validator.validate(Suggestion(
+            id: "s1", anchorRange: AnchorRange(location: 0, length: 1),
+            originalText: "Built LLM pipelines with structured outputs and prompt-level guardrails.",
+            proposedText: other, reason: "", evidenceIds: ["c1"]
+        ))
+        #expect(out.status == .rejected)
+        #expect(out.rejectionReason?.contains("duplicates") == true)
+    }
+
+    /// Leaving a line as it stands is a legitimate answer and must not trip the check against
+    /// itself.
+    @Test("an unchanged line is not a duplicate of itself")
+    func unchangedIsFine() {
+        let line = "Built LLM pipelines with structured outputs and prompt-level guardrails."
+        let validator = TailoringValidator(evidenceChunks: evidence, otherLines: [line])
+        let out = validator.validate(Suggestion(
+            id: "s1", anchorRange: AnchorRange(location: 0, length: 1),
+            originalText: line, proposedText: line, reason: "", evidenceIds: ["c1"]
+        ))
+        #expect(out.rejectionReason == nil)
+    }
+}

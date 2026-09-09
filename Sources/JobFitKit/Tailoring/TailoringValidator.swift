@@ -13,10 +13,18 @@ import Foundation
 public struct TailoringValidator: Sendable {
     let evidenceChunks: [String: String]
     let vocabulary: SkillVocabulary
+    /// Every other line of the resume, so a rewrite that turns one bullet into a copy of
+    /// another can be caught.
+    let otherLines: [String]
 
-    public init(evidenceChunks: [String: String], vocabulary: SkillVocabulary = SkillVocabulary()) {
+    public init(
+        evidenceChunks: [String: String],
+        vocabulary: SkillVocabulary = SkillVocabulary(),
+        otherLines: [String] = []
+    ) {
         self.evidenceChunks = evidenceChunks
         self.vocabulary = vocabulary
+        self.otherLines = otherLines
     }
 
     public func validate(_ suggestions: [Suggestion]) -> [Suggestion] {
@@ -42,6 +50,16 @@ public struct TailoringValidator: Sendable {
 
         // `normalize` already pads both ends, so the token is used as it comes back. Padding it
         // again searches for doubled spaces and never matches anything.
+        // A rewrite that reproduces another bullet is not a rewrite. Observed on the real
+        // resume: "Built LLM pipelines with structured outputs" came back as a copy of the
+        // next bullet, and the exported document carried the same sentence twice. Nothing is
+        // invented, so the claim checks pass it; it is still wrong.
+        let proposed = Self.normalize(suggestion.proposedText)
+        let originals = Self.normalize(suggestion.originalText)
+        if proposed != originals, otherLines.contains(where: { Self.normalize($0) == proposed }) {
+            return reject(suggestion, "the rewrite duplicates another line of the resume")
+        }
+
         let addedClaims = Self.claimTokens(in: suggestion.proposedText)
             .filter { !supported.contains(Self.normalize($0)) }
 
