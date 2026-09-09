@@ -1,6 +1,12 @@
 import Foundation
 import Observation
+import OSLog
 import JobFitKit
+
+/// The app wrote nothing to the system log, so a screen that sat on "Reading the posting"
+/// forever gave no way to tell a hang from slow work. Every long-running step now says when it
+/// started and when it ended.
+let log = Logger(subsystem: "com.sbharahap.JobFit", category: "flow")
 
 /// State for the resume review screen.
 ///
@@ -99,6 +105,7 @@ final class ReviewModel {
     /// scrambled on the way out stays scrambled. Both are accepted, and the difference is
     /// reported rather than hidden.
     func loadTemplate(_ url: URL) {
+        log.info("template: loading \(url.lastPathComponent, privacy: .public)")
         do {
             sourceWarnings = []
             latexTemplate = nil
@@ -138,6 +145,7 @@ final class ReviewModel {
             // Stays on the form: the requirements are still to come.
             stage = .setup
         } catch {
+            log.error("template: failed: \(String(describing: error), privacy: .public)")
             stage = .failed("Could not read \(url.lastPathComponent): \(error.localizedDescription)")
         }
     }
@@ -150,6 +158,7 @@ final class ReviewModel {
     /// installs the app has no command line tool at all.
     func indexDocuments(from selection: [URL]) async {
         stage = .working("Reading your documents…")
+        log.info("index: start, \(selection.count, privacy: .public) file(s)")
         do {
             let embedder = try ContextualEmbedder()
             try await embedder.prepare()
@@ -167,8 +176,10 @@ final class ReviewModel {
                 message = "Nothing was indexed. Supported files are PDF, txt and Markdown."
             }
             indexMessage = message
+            log.info("index: done, \(self.indexedChunks, privacy: .public) passages")
             stage = .setup
         } catch {
+            log.error("index: failed: \(String(describing: error), privacy: .public)")
             stage = .failed(error.localizedDescription)
         }
     }
@@ -195,8 +206,11 @@ final class ReviewModel {
         postingMessage = nil
         isTracked = false
 
+        log.info("analyse: start, \(source.count, privacy: .public) chars")
         do {
+            let started = Date()
             let result = try await JobExtractor().extract(from: source)
+            log.info("analyse: done in \(Date().timeIntervalSince(started), format: .fixed(precision: 1))s")
             extraction = result.extraction
             // The requirements box stops being something to type by hand. It stays editable:
             // the extraction can be wrong, and the user is the one who can tell.
@@ -207,6 +221,7 @@ final class ReviewModel {
             postingMessage = Self.summary(of: result.extraction, found: found.count)
             stage = .setup
         } catch {
+            log.error("analyse: failed: \(String(describing: error), privacy: .public)")
             extraction = nil
             stage = .setup
             postingMessage = (error as? LocalizedError)?.errorDescription

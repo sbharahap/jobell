@@ -19,11 +19,7 @@ struct ResumeReviewScreen: View {
                 case .setup:
                     ScrollView { StartPanel(model: model) }
                 case .working(let message):
-                    VStack(spacing: 12) {
-                        ProgressView()
-                        Text(message).foregroundStyle(.secondary)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    WorkingPanel(message: message)
                 case .failed(let message):
                     FailurePanel(message: message) { model.stage = .setup }
                 case .reviewing:
@@ -306,6 +302,37 @@ private struct StartPanel: View {
         // No stage override here: loadTemplate decides, so a failure is not overwritten by a
         // caller that assumes it worked.
         model.loadTemplate(url)
+    }
+}
+
+/// A spinner with a count, not just a spinner.
+///
+/// Without the number there is no way to tell work that is slow from work that has stopped, and
+/// "it just keeps loading" is not a report anyone can act on. Extraction is three model calls
+/// and takes a few seconds; anything past that is worth saying out loud.
+private struct WorkingPanel: View {
+    let message: String
+    @State private var elapsed = 0
+
+    private let tick = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
+
+    var body: some View {
+        VStack(spacing: 12) {
+            ProgressView()
+            Text(message).foregroundStyle(.secondary)
+            Text("\(elapsed)s")
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.tertiary)
+            if elapsed > 45 {
+                Text("This is taking longer than it should. Console.app, filtered on \"JobFit\", shows what step it is on.")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: 320)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onReceive(tick) { _ in elapsed += 1 }
     }
 }
 

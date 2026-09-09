@@ -1,4 +1,5 @@
 import AppIntents
+import FoundationModels
 import JobFitKit
 import SwiftUI
 
@@ -20,6 +21,11 @@ struct JobFitApp: App {
         NSApplication.shared.setActivationPolicy(.regular)
         NSApplication.shared.activate(ignoringOtherApps: true)
         #endif
+        // Says at launch whether the model is usable at all. A sandboxed app can fail here in
+        // ways the command line tool never does, and without this the first symptom is a screen
+        // that never stops loading.
+        log.info("launch: model availability \(String(describing: SystemLanguageModel.default.availability), privacy: .public)")
+        log.info("launch: store \(KnowledgeStore.defaultURL().path, privacy: .public)")
     }
 
     var body: some Scene {
