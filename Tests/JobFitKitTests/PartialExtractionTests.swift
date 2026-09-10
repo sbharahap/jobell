@@ -21,7 +21,7 @@ struct PartialExtractionTests {
     func refusedEligibilityKeepsTheRest() {
         let result = JobExtractor().assemble(
             identity: identity, eligibility: nil, requirements: requirements,
-            source: "AI Engineer at Gojek. We need Go.")
+            source: "AI Engineer at Gojek. We need Go and someone to ship things.")
         #expect(result.title == "AI Engineer")
         #expect(result.company == "Gojek")
         #expect(result.requiredSkills == ["Go"])
@@ -45,7 +45,7 @@ struct PartialExtractionTests {
     func refusedIdentityKeepsRequirements() {
         let result = JobExtractor().assemble(
             identity: nil, eligibility: nil, requirements: requirements,
-            source: "We need Go.")
+            source: "We need Go and someone to ship things.")
         #expect(result.title == nil)
         #expect(result.company == nil)
         #expect(result.requiredSkills == ["Go"])

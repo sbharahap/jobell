@@ -251,6 +251,11 @@ final class ReviewModel {
                 "The on-device safety system declined to read this posting for \(names), so that part was not analysed and nothing was assumed in its place.",
                 at: 0)
         }
+        // Shown, not swallowed. The user is the one who can tell an invented requirement from a
+        // badly read posting, and they cannot if the drop is silent.
+        if !extraction.droppedRequirements.isEmpty {
+            parts.append("Dropped \(extraction.droppedRequirements.count) requirement(s) the posting does not contain: \(extraction.droppedRequirements.joined(separator: ", ")).")
+        }
         if extraction.company?.isEmpty ?? true { parts.append("No company name stated.") }
         if extraction.applyDeadline == nil {
             parts.append("No deadline stated, so none is stored and none can be reminded about.")

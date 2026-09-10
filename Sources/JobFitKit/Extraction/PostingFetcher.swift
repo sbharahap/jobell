@@ -56,10 +56,28 @@ public enum PostingFetcher {
     /// a 4096-token budget.
     static func strippingMarkup(_ html: String) -> String {
         var text = html
-        for tag in ["script", "style", "head", "noscript"] {
+
+        // The (?s) prefix on each pattern below is not decoration: without it "." stops at a
+        // newline, so only single-line scripts were removed and every real one survived. A live
+        // page leaked its loader call and a cookie banner into the model's 4096-token budget.
+        // It has to be written into the pattern, because dot-matches-all is an
+        // NSRegularExpression option and this API takes String.CompareOptions.
+        let across: String.CompareOptions = [.regularExpression, .caseInsensitive]
+
+        // Chrome, not content. A site's own navigation put "Go to Locations", "Go to
+        // Departments" and "Go-to-Market" in front of the model, which then reported Go as a
+        // required skill for a posting that never mentions it.
+        for tag in ["script", "style", "head", "noscript", "nav", "header", "footer", "aside", "form"] {
             text = text.replacingOccurrences(
-                of: "<\(tag)[^>]*>.*?</\(tag)>", with: " ",
-                options: [.regularExpression, .caseInsensitive])
+                of: "(?s)<\(tag)[^>]*>.*?</\(tag)>", with: " ", options: across)
+        }
+
+        // When a page says where its content is, believe it and drop the rest of the site.
+        for tag in ["main", "article"] {
+            if let range = text.range(of: "(?s)<\(tag)[^>]*>.*?</\(tag)>", options: across) {
+                text = String(text[range])
+                break
+            }
         }
         // Block-level tags become line breaks so requirement lists survive as separate lines.
         text = text.replacingOccurrences(

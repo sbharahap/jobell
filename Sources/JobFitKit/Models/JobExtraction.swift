@@ -28,6 +28,13 @@ public struct JobExtraction: Codable, Sendable {
 
     /// Per-field certainty, keyed by the property name. Required by brief 4 and surfaced in
     /// the UI so that `unclear` and `notFound` look different from `confirmed`.
+    /// Requirements the model returned that the posting does not contain, dropped before they
+    /// reached the rest of the system.
+    ///
+    /// Kept and shown rather than discarded quietly: a drop is either the model inventing or the
+    /// posting being read badly, and the user is the one who can tell which (brief 0.1).
+    public var droppedRequirements: [String] = []
+
     public var confidenceByField: [String: Confidence]
 
     /// The deterministic work-rights decision layered on top of the model's classification.

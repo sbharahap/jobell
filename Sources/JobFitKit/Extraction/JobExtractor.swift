@@ -312,6 +312,13 @@ public struct JobExtractor: Sendable {
     ) -> JobExtraction {
         let deterministic = DeterministicExtractor.extract(from: source)
 
+        // Checked against the posting, not trusted. The model answered "Go" and "Kubernetes" for
+        // a page that never says Kubernetes, and every other check passed them through.
+        let required = RequirementGrounding.keep(requirements?.requiredSkills ?? [], in: source)
+        let preferred = RequirementGrounding.keep(requirements?.preferredSkills ?? [], in: source)
+        let duties = RequirementGrounding.keep(requirements?.responsibilities ?? [], in: source)
+        let dropped = required.dropped + preferred.dropped + duties.dropped
+
         let title = identity.flatMap { blankToNil($0.title) }
         let company = identity.flatMap { blankToNil($0.company) }
         let country = identity.flatMap { blankToNil($0.country) }
@@ -392,13 +399,13 @@ public struct JobExtractor: Sendable {
             "applyDeadline": deterministic.applyDeadline == nil ? .notFound : .confirmed,
             "applyURL": deterministic.applyURL == nil ? .notFound : .confirmed,
         ]
-        confidence["requiredSkills"] = listConfidence(requirements?.requiredSkills ?? [], in: source)
-        confidence["preferredSkills"] = listConfidence(requirements?.preferredSkills ?? [], in: source)
+        confidence["requiredSkills"] = listConfidence(required.kept, in: source)
+        confidence["preferredSkills"] = listConfidence(preferred.kept, in: source)
         // Grounded like the skill lists rather than assumed. Responsibilities are what resume
         // tailoring reads to understand what the company actually wants done (brief 16), so an
         // invented duty would propagate straight into a resume bullet. No hand labeling can
         // check this - full sentences cannot be exact-matched - but grounding can (brief 0.1).
-        confidence["responsibilities"] = listConfidence(requirements?.responsibilities ?? [], in: source)
+        confidence["responsibilities"] = listConfidence(duties.kept, in: source)
 
         return JobExtraction(
             title: title,
@@ -416,10 +423,11 @@ public struct JobExtractor: Sendable {
             currency: deterministic.currency,
             salaryPeriod: deterministic.salaryPeriod,
             applyDeadline: deterministic.applyDeadline,
-            requiredSkills: requirements?.requiredSkills ?? [],
-            preferredSkills: requirements?.preferredSkills ?? [],
-            responsibilities: requirements?.responsibilities ?? [],
+            requiredSkills: required.kept,
+            preferredSkills: preferred.kept,
+            responsibilities: duties.kept,
             applyURL: deterministic.applyURL,
+            droppedRequirements: dropped,
             confidenceByField: confidence,
             eligibilityDecision: decision,
             eligibilityDowngrade: downgrade
