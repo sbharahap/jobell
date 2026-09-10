@@ -464,7 +464,10 @@ if args.count >= 2, args[1] == "--postings" {
             let deadline = posting.deadline.map {
                 ISO8601DateFormatter().string(from: $0).prefix(10)
             } ?? "tanpa deadline"
-            print("  [\(posting.id)] \(posting.company) — \(posting.title)  \(deadline)")
+            // Printed so a reminder can be checked from here rather than by opening Reminders
+            // and hoping. An identifier means one was scheduled and survives re-tracking.
+            let reminder = posting.reminderID == nil ? "" : "  [reminder]"
+            print("  [\(posting.id)] \(posting.company) — \(posting.title)  \(deadline)\(reminder)")
         }
 
     case "add":
