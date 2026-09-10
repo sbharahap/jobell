@@ -22,6 +22,12 @@ public final class StoredJobPosting {
     public var eligibilityOutcome: String
     public var tier: String?
 
+    /// Identifier of the reminder created for this posting, when the user asked for one.
+    ///
+    /// Stored so a second request updates that reminder rather than leaving a pile of duplicates
+    /// for one job, and so it can be cancelled (brief 13).
+    public var reminderID: String?
+
     /// nil means not applied. Set by `MarkAsAppliedIntent` from the widget, without the app
     /// being opened (brief 17).
     public var appliedAt: Date?
@@ -36,7 +42,8 @@ public final class StoredJobPosting {
         applyURL: String? = nil,
         eligibilityOutcome: String,
         tier: String? = nil,
-        appliedAt: Date? = nil
+        appliedAt: Date? = nil,
+        reminderID: String? = nil
     ) {
         self.id = id
         self.source = source
@@ -48,6 +55,7 @@ public final class StoredJobPosting {
         self.eligibilityOutcome = eligibilityOutcome
         self.tier = tier
         self.appliedAt = appliedAt
+        self.reminderID = reminderID
     }
 
     /// The deadline as a date, or nil when the posting states none.

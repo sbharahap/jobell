@@ -56,6 +56,15 @@ final class ReviewModel {
     var postingWarnings: [String] = []
     /// Set once the user takes the tracking decision, so the button can say it is done.
     var isTracked = false
+
+    // MARK: - Reminder
+
+    var reminderLead: ReminderPlanner.Lead = .threeDays
+    var reminderManualDate = Date().addingTimeInterval(86_400)
+    /// The plan awaiting the user's yes. Nothing is written to Reminders while this is set.
+    var pendingReminder: ReminderPlan?
+    var reminderMessage: String?
+    var reminderScheduled = false
     var exportMessage: String?
     /// Problems in the source file that no parser can repair, shown rather than swallowed
     /// (brief 10).
@@ -275,6 +284,59 @@ final class ReviewModel {
         return warnings
     }
 
+    /// Works out what the reminder would be, without creating it.
+    ///
+    /// The confirmation is not a formality: the reminder lands in the user's own Reminders app,
+    /// which this app does not own and cannot tidy up for them (brief 0.5).
+    func prepareReminder() {
+        guard let extraction, isTracked else { return }
+        reminderMessage = nil
+        do {
+            pendingReminder = try ReminderPlanner.plan(
+                title: extraction.title ?? "this role",
+                company: extraction.company ?? "",
+                deadline: extraction.applyDeadline,
+                applyURL: extraction.applyURL,
+                lead: reminderLead,
+                manualDate: reminderLead == .manual ? reminderManualDate : nil)
+        } catch {
+            pendingReminder = nil
+            reminderMessage = (error as? LocalizedError)?.errorDescription
+                ?? error.localizedDescription
+        }
+    }
+
+    /// Writes the confirmed reminder, and only then.
+    func confirmReminder() async {
+        guard let plan = pendingReminder, let extraction else { return }
+        let postingID = PostingCapture.identifier(
+            forSource: postingText.trimmingCharacters(in: .whitespacesAndNewlines))
+        pendingReminder = nil
+        log.info("reminder: scheduling for \(postingID, privacy: .public)")
+
+        do {
+            let url = KnowledgeStore.defaultURL()
+            let existing = try PostingStore.snapshot(id: postingID, at: url)?.reminderID
+            let identifier = try await ReminderService().schedule(plan, replacing: existing)
+            try PostingStore.setReminder(identifier, forPostingID: postingID, at: url)
+            reminderScheduled = true
+            reminderMessage = "Reminder set for \(Self.readable(plan.due)) in your Reminders app."
+            log.info("reminder: scheduled")
+        } catch {
+            log.error("reminder: failed: \(String(describing: error), privacy: .public)")
+            reminderMessage = (error as? LocalizedError)?.errorDescription
+                ?? error.localizedDescription
+        }
+        _ = extraction
+    }
+
+    static func readable(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .short
+        return formatter.string(from: date)
+    }
+
     /// Saves the posting so the widget can show it. Reversible, and the user asked for it.
     func trackPosting() {
         guard let extraction else { return }
@@ -285,6 +347,8 @@ final class ReviewModel {
         do {
             try PostingStore.track(record, at: KnowledgeStore.defaultURL())
             isTracked = true
+            reminderScheduled = false
+            reminderMessage = nil
             postingMessage = "Tracking this posting. It is now in the widget."
         } catch {
             postingMessage = "Could not save the posting: \(error.localizedDescription)"

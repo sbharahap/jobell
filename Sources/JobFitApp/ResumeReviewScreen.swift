@@ -212,6 +212,44 @@ private struct StartPanel: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
+                if model.isTracked {
+                    Divider()
+                    Text("Remind me to apply")
+                        .font(.headline)
+                    Text("Adds one reminder to your Reminders app. JobFit never reads what is already there, and it never picks a date the posting does not state \u{2014} if there is no closing date, choose one yourself.")
+                        .font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    Picker("", selection: $model.reminderLead) {
+                        ForEach(ReminderPlanner.Lead.allCases, id: \.self) { lead in
+                            Text(lead.label).tag(lead)
+                        }
+                    }
+                    .pickerStyle(.radioGroup)
+                    .labelsHidden()
+
+                    if model.reminderLead == .manual {
+                        DatePicker(
+                            "Remind me on", selection: $model.reminderManualDate,
+                            displayedComponents: .date)
+                            .datePickerStyle(.field)
+                            .frame(maxWidth: 260)
+                    }
+
+                    HStack(spacing: 10) {
+                        Button(model.reminderScheduled ? "Reminder set" : "Set reminder") {
+                            model.prepareReminder()
+                        }
+                        .disabled(model.reminderScheduled)
+                        if let message = model.reminderMessage {
+                            Text(message)
+                                .font(.caption)
+                                .foregroundStyle(model.reminderScheduled ? Color.secondary : Color.orange)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+
                 Divider()
                 Text("4. What the posting asks for")
                     .font(.headline)
@@ -233,6 +271,17 @@ private struct StartPanel: View {
         .padding(28)
         .frame(maxWidth: 620, alignment: .leading)
         .task { model.refreshIndexCount() }
+        // Nothing reaches the Reminders app until this is answered. The alert states the exact
+        // title, the exact time, and where it will appear, because a reminder the user did not
+        // expect is one they have to go and delete themselves (brief 0.5).
+        .alert("Add this reminder?", isPresented: .constant(model.pendingReminder != nil)) {
+            Button("Cancel", role: .cancel) { model.pendingReminder = nil }
+            Button("Add reminder") { Task { await model.confirmReminder() } }
+        } message: {
+            if let plan = model.pendingReminder {
+                Text("\"\(plan.title)\" will be added to your Reminders app, due \(ReviewModel.readable(plan.due)).\n\n\(plan.deadline == nil ? "The posting states no closing date, so this is the date you chose." : "Counted back from the closing date the posting states.")")
+            }
+        }
         // Named per fetch, and dismissed either way, so agreeing once does not agree to the next
         // address (brief 0.4).
         .alert("Fetch this posting?", isPresented: .constant(pendingHost != nil)) {

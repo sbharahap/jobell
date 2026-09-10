@@ -15,13 +15,20 @@ public struct PostingSnapshot: Sendable, Identifiable {
     /// filling in a date nobody wrote (brief 13).
     public let deadline: Date?
     public let applyURL: String?
+    /// The reminder already scheduled for this posting, if any, so a second request updates it
+    /// instead of adding a duplicate.
+    public let reminderID: String?
 
-    public init(id: String, title: String, company: String, deadline: Date?, applyURL: String?) {
+    public init(
+        id: String, title: String, company: String, deadline: Date?, applyURL: String?,
+        reminderID: String? = nil
+    ) {
         self.id = id
         self.title = title
         self.company = company
         self.deadline = deadline
         self.applyURL = applyURL
+        self.reminderID = reminderID
     }
 }
 
@@ -59,7 +66,8 @@ public enum PostingStore {
             .map {
                 PostingSnapshot(
                     id: $0.id, title: $0.title, company: $0.company,
-                    deadline: $0.deadlineDate, applyURL: $0.applyURL)
+                    deadline: $0.deadlineDate, applyURL: $0.applyURL,
+                    reminderID: $0.reminderID)
             }
     }
 
@@ -84,6 +92,26 @@ public enum PostingStore {
         } else {
             context.insert(posting)
         }
+        try context.save()
+    }
+
+    /// One posting by id, for a caller that needs its deadline before scheduling anything.
+    public static func snapshot(id: String, at url: URL) throws -> PostingSnapshot? {
+        let context = ModelContext(try container(at: url))
+        guard let posting = try context.fetch(FetchDescriptor<StoredJobPosting>(
+            predicate: #Predicate { $0.id == id })).first
+        else { return nil }
+        return PostingSnapshot(
+            id: posting.id, title: posting.title, company: posting.company,
+            deadline: posting.deadlineDate, applyURL: posting.applyURL,
+            reminderID: posting.reminderID)
+    }
+
+    public static func setReminder(_ reminderID: String?, forPostingID id: String, at url: URL) throws {
+        let context = ModelContext(try container(at: url))
+        let matches = try context.fetch(FetchDescriptor<StoredJobPosting>(
+            predicate: #Predicate { $0.id == id }))
+        for posting in matches { posting.reminderID = reminderID }
         try context.save()
     }
 

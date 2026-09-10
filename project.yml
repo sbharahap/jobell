@@ -82,6 +82,12 @@ targets:
         DEVELOPMENT_TEAM: 2R786KVV88
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
+        # Shown in the system permission prompt. Says what the app will write and what it will
+        # not read, because "JobFit would like to access your reminders" on its own tells the
+        # user nothing about which direction the data flows (brief 0.4).
+        INFOPLIST_KEY_NSRemindersFullAccessUsageDescription: >-
+          JobFit adds a reminder before a job's closing date, and only when you ask for one.
+          It never reads your existing reminders.
     # Without an explicit scheme, Xcode invents one per user on first open and it is not shared,
     # so a fresh clone has nothing to press Run on.
     scheme:
