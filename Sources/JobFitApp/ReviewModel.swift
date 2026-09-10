@@ -126,6 +126,7 @@ final class ReviewModel {
 
             }
             guard let document, !document.tailorableLines.isEmpty else {
+                log.error("template: no tailorable lines")
                 stage = .failed("No bullet lines were found in \(url.lastPathComponent), so there is nothing to tailor.")
                 return
             }
@@ -135,6 +136,7 @@ final class ReviewModel {
             // whether the reading matches the document in front of them.
             let sections = document.sections.count
             let bullets = document.tailorableLines.count
+            log.info("template: loaded, \(document.sections.count, privacy: .public) sections")
             let source = latexTemplate != nil ? "LaTeX source" : "extracted text"
             sourceSummary = "Read \(sections) section\(sections == 1 ? "" : "s") and \(bullets) editable line\(bullets == 1 ? "" : "s") from the \(source)."
             if PDFExporter.locateEngine() == nil {
@@ -218,14 +220,16 @@ final class ReviewModel {
                 + result.extraction.preferredSkills
                 + result.extraction.responsibilities
             if !found.isEmpty { requirements = found.joined(separator: "\n") }
-            postingMessage = Self.summary(of: result.extraction, found: found.count)
+            postingMessage = Self.summary(of: result)
             stage = .setup
         } catch {
             log.error("analyse: failed: \(String(describing: error), privacy: .public)")
             extraction = nil
-            stage = .setup
-            postingMessage = (error as? LocalizedError)?.errorDescription
-                ?? "Could not read the posting: \(error)"
+            // .failed, not .setup. Returning to the form put the explanation at the bottom of a
+            // scroll view that had just jumped back to the top, so a posting that failed in 11
+            // seconds looked exactly like one still being read.
+            stage = .failed((error as? LocalizedError)?.errorDescription
+                ?? "Could not read the posting: \(error)")
         }
     }
 
@@ -233,8 +237,20 @@ final class ReviewModel {
     ///
     /// The absences are the point: a missing deadline is why no reminder can be scheduled, and
     /// saying so here is cheaper than the user wondering later (brief 13).
-    private static func summary(of extraction: JobExtraction, found: Int) -> String {
+    private static func summary(of result: JobExtractor.Result) -> String {
+        let extraction = result.extraction
+        let found = extraction.requiredSkills.count + extraction.preferredSkills.count
+            + extraction.responsibilities.count
         var parts = ["Read \(found) requirement\(found == 1 ? "" : "s")."]
+
+        // Said first, because a stage that was refused is the one thing here that a reader would
+        // otherwise mistake for a finding about the posting.
+        if !result.refusedStages.isEmpty {
+            let names = result.refusedStages.joined(separator: " and ")
+            parts.insert(
+                "The on-device safety system declined to read this posting for \(names), so that part was not analysed and nothing was assumed in its place.",
+                at: 0)
+        }
         if extraction.company?.isEmpty ?? true { parts.append("No company name stated.") }
         if extraction.applyDeadline == nil {
             parts.append("No deadline stated, so none is stored and none can be reminded about.")

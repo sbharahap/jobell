@@ -15,6 +15,9 @@ struct Output: Codable {
     var ocrMS: Int?
     var timings: JobExtractor.Timings?
     var promptVersion: String
+    /// Stages the safety system refused. Recorded per item so an eval run can separate a field
+    /// the model got wrong from one it was never allowed to read (brief 7.3).
+    var refusedStages: [String]?
     var extraction: JobExtraction?
 }
 
@@ -575,7 +578,7 @@ case "--image":
         emit(Output(
             itemID: itemID, ok: false, error: error.localizedDescription,
             sourceCharacters: 0, ocrMS: nil, timings: nil,
-            promptVersion: Prompts.version, extraction: nil
+            promptVersion: Prompts.version, refusedStages: nil, extraction: nil
         ))
         exit(1)
     }
@@ -590,13 +593,15 @@ do {
     emit(Output(
         itemID: itemID, ok: true, error: nil,
         sourceCharacters: source.count, ocrMS: ocrMS, timings: result.timings,
-        promptVersion: Prompts.version, extraction: result.extraction
+        promptVersion: Prompts.version,
+        refusedStages: result.refusedStages.isEmpty ? nil : result.refusedStages,
+        extraction: result.extraction
     ))
 } catch {
     emit(Output(
         itemID: itemID, ok: false, error: error.localizedDescription,
         sourceCharacters: source.count, ocrMS: ocrMS, timings: nil,
-        promptVersion: Prompts.version, extraction: nil
+        promptVersion: Prompts.version, refusedStages: nil, extraction: nil
     ))
     exit(1)
 }

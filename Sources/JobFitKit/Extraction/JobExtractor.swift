@@ -50,6 +50,17 @@ public struct JobExtractor: Sendable {
     public struct Result: Sendable {
         public let extraction: JobExtraction
         public let timings: Timings
+        /// Stages the safety system refused. Empty on a clean run.
+        ///
+        /// Named rather than counted, because "eligibility was not read" and "no requirements
+        /// were found" mean different things to someone deciding whether to apply.
+        public let refusedStages: [String]
+
+        public init(extraction: JobExtraction, timings: Timings, refusedStages: [String] = []) {
+            self.extraction = extraction
+            self.timings = timings
+            self.refusedStages = refusedStages
+        }
     }
 
     public init() {}
@@ -75,28 +86,33 @@ public struct JobExtractor: Sendable {
 
         var timings = Timings()
         var retries = 0
+        var refused: [String] = []
 
-        let (identity, identityMS) = try await timed("identity") {
-            try await withGuardrailRetry("identity", retries: &retries, detection: detection) {
-                try await runIdentity(source: source)
-            }
+        // Each stage is allowed to fail on its own. A refusal in one is not evidence about the
+        // other two, and discarding their answers because of it throws away work that succeeded
+        // and leaves the user with nothing to look at. Measured: a 9015-character posting whose
+        // eligibility stage was refused three times took identity's answer down with it and
+        // never ran requirements at all.
+        //
+        // Only a refusal of all three is fatal, because then there is genuinely nothing to show.
+        let identity = try await runStage("identity", refused: &refused, retries: &retries,
+                                          detection: detection, into: &timings.identityMS) {
+            try await self.runIdentity(source: source)
         }
-        timings.identityMS = identityMS
-
-        let (eligibility, eligibilityMS) = try await timed("eligibility") {
-            try await withGuardrailRetry("eligibility", retries: &retries, detection: detection) {
-                try await runEligibility(source: source)
-            }
+        let eligibility = try await runStage("eligibility", refused: &refused, retries: &retries,
+                                             detection: detection, into: &timings.eligibilityMS) {
+            try await self.runEligibility(source: source)
         }
-        timings.eligibilityMS = eligibilityMS
-
-        let (requirements, requirementsMS) = try await timed("requirements") {
-            try await withGuardrailRetry("requirements", retries: &retries, detection: detection) {
-                try await runRequirements(source: source)
-            }
+        let requirements = try await runStage("requirements", refused: &refused, retries: &retries,
+                                              detection: detection, into: &timings.requirementsMS) {
+            try await self.runRequirements(source: source)
         }
-        timings.requirementsMS = requirementsMS
         timings.guardrailRetries = retries
+
+        if identity == nil, eligibility == nil, requirements == nil {
+            throw ExtractionError.guardrailRefused(
+                stage: refused.joined(separator: ", "), attempts: Self.maxGuardrailAttempts)
+        }
 
         let extraction = assemble(
             identity: identity,
@@ -104,7 +120,32 @@ public struct JobExtractor: Sendable {
             requirements: requirements,
             source: source
         )
-        return Result(extraction: extraction, timings: timings)
+        return Result(extraction: extraction, timings: timings, refusedStages: refused)
+    }
+
+    /// Runs one stage, and returns nil rather than throwing when the safety system refuses it.
+    ///
+    /// Every other error still propagates: a refusal is a known, recoverable outcome of this
+    /// model, whereas a context overflow or an unsupported language is a fact about the input
+    /// that the user needs told plainly.
+    private func runStage<T>(
+        _ stage: String,
+        refused: inout [String],
+        retries: inout Int,
+        detection: LanguageGate.Detection,
+        into milliseconds: inout Int,
+        _ work: @escaping () async throws -> T
+    ) async throws -> T? {
+        do {
+            let (value, elapsed) = try await timed(stage) {
+                try await withGuardrailRetry(stage, retries: &retries, detection: detection, work)
+            }
+            milliseconds = elapsed
+            return value
+        } catch ExtractionError.guardrailRefused {
+            refused.append(stage)
+            return nil
+        }
     }
 
     /// Diagnostic entry point: runs only the eligibility stage, with no identity call before it.
@@ -257,20 +298,27 @@ public struct JobExtractor: Sendable {
 
     // MARK: - Assembly
 
-    private func assemble(
-        identity: JobIdentityDraft,
-        eligibility: JobEligibilityDraft,
-        requirements: JobRequirementsDraft,
+    /// Builds the result from whichever stages returned.
+    ///
+    /// A nil stage is an absence, never a default. The distinction is the whole safety argument
+    /// here: "the posting states no visa requirement" and "we were not allowed to read the visa
+    /// section" look identical on screen unless the second says so, and only one of them is
+    /// safe to act on (brief 0.1, 12).
+    func assemble(
+        identity: JobIdentityDraft?,
+        eligibility: JobEligibilityDraft?,
+        requirements: JobRequirementsDraft?,
         source: String
     ) -> JobExtraction {
         let deterministic = DeterministicExtractor.extract(from: source)
 
-        let title = blankToNil(identity.title)
-        let company = blankToNil(identity.company)
-        let country = blankToNil(identity.country)
+        let title = identity.flatMap { blankToNil($0.title) }
+        let company = identity.flatMap { blankToNil($0.company) }
+        let country = identity.flatMap { blankToNil($0.country) }
         // The eligibility call sees the whole posting with region in mind, so its region label
         // wins; the identity call's answer is the fallback.
-        let claimedRegion = blankToNil(eligibility.regionLabel) ?? blankToNil(identity.regionLabel)
+        let claimedRegion = eligibility.flatMap { blankToNil($0.regionLabel) }
+            ?? identity.flatMap { blankToNil($0.regionLabel) }
         // A region label that is not in the posting must never reach `EligibilityGate`. Both
         // failure directions are real: a fabricated "EMEA" filters out a job that is open, and a
         // fabricated "APAC" passes one that is closed. Observed in testing, where the model
@@ -279,33 +327,55 @@ public struct JobExtractor: Sendable {
             ? nil
             : claimedRegion
 
-        let claimed = WorkEligibility(rawValue: eligibility.eligibility.rawValue) ?? .unclear
-        let validated = EligibilityValidator.validate(
-            eligibility: claimed,
-            signals: eligibility.signals,
-            in: source
-        )
-        let eligibilityClass = validated.eligibility
-        let groundedSignals = validated.signals
-        let decision = EligibilityGate.decide(
-            eligibility: eligibilityClass,
-            regionLabel: regionLabel,
-            signals: groundedSignals
-        )
+        let eligibilityClass: WorkEligibility
+        let groundedSignals: [String]
+        let decision: EligibilityDecision
+        let downgrade: String?
 
-        let remoteScope = RemoteScope(rawValue: identity.remoteScope.rawValue) ?? .unspecified
-        let workplaceType = WorkplaceType(rawValue: identity.workplaceType.rawValue)
-        let employmentType = EmploymentType(rawValue: identity.employmentType.rawValue) ?? .unspecified
-        let seniority = Seniority(rawValue: identity.seniority.rawValue) ?? .unspecified
+        if let eligibility {
+            let claimed = WorkEligibility(rawValue: eligibility.eligibility.rawValue) ?? .unclear
+            let validated = EligibilityValidator.validate(
+                eligibility: claimed,
+                signals: eligibility.signals,
+                in: source
+            )
+            eligibilityClass = validated.eligibility
+            groundedSignals = validated.signals
+            downgrade = validated.downgradeReason
+            decision = EligibilityGate.decide(
+                eligibility: eligibilityClass,
+                regionLabel: regionLabel,
+                signals: groundedSignals
+            )
+        } else {
+            // needsReview, never pass. A refusal says nothing about the posting, and a posting
+            // that was never read must not be presented as one that raised no objection.
+            eligibilityClass = .unclear
+            groundedSignals = []
+            downgrade = nil
+            decision = EligibilityDecision(
+                outcome: .needsReview,
+                eligibility: .unclear,
+                regionCoverage: nil,
+                reason: "The on-device safety system declined to read this posting for hiring reach, so it was not classified. Nothing was assumed in its place: read the posting's own wording on work authorisation before applying.",
+                signals: [])
+        }
+
+        let remoteScope = identity.flatMap { RemoteScope(rawValue: $0.remoteScope.rawValue) } ?? .unspecified
+        let workplaceType = identity.flatMap { WorkplaceType(rawValue: $0.workplaceType.rawValue) }
+        let employmentType = identity.flatMap { EmploymentType(rawValue: $0.employmentType.rawValue) } ?? .unspecified
+        let seniority = identity.flatMap { Seniority(rawValue: $0.seniority.rawValue) } ?? .unspecified
 
         var confidence: [String: Confidence] = [
             "title": SourceGrounding.forQuotedValue(title, in: source),
             "company": SourceGrounding.forQuotedValue(company, in: source),
             "country": SourceGrounding.forQuotedValue(country, in: source),
             "regionLabel": SourceGrounding.forQuotedValue(regionLabel, in: source),
-            "eligibility": SourceGrounding.forEligibility(
-                eligibilityClass, signals: groundedSignals, in: source
-            ),
+            "eligibility": eligibility == nil
+                ? .notFound
+                : SourceGrounding.forEligibility(
+                    eligibilityClass, signals: groundedSignals, in: source
+                ),
             // A posting that says only "Remote" must land on unspecified/unclear, never on
             // worldwide (brief 4).
             "remoteScope": remoteScope == .unspecified ? .unclear : .likely,
@@ -322,13 +392,13 @@ public struct JobExtractor: Sendable {
             "applyDeadline": deterministic.applyDeadline == nil ? .notFound : .confirmed,
             "applyURL": deterministic.applyURL == nil ? .notFound : .confirmed,
         ]
-        confidence["requiredSkills"] = listConfidence(requirements.requiredSkills, in: source)
-        confidence["preferredSkills"] = listConfidence(requirements.preferredSkills, in: source)
+        confidence["requiredSkills"] = listConfidence(requirements?.requiredSkills ?? [], in: source)
+        confidence["preferredSkills"] = listConfidence(requirements?.preferredSkills ?? [], in: source)
         // Grounded like the skill lists rather than assumed. Responsibilities are what resume
         // tailoring reads to understand what the company actually wants done (brief 16), so an
         // invented duty would propagate straight into a resume bullet. No hand labeling can
         // check this - full sentences cannot be exact-matched - but grounding can (brief 0.1).
-        confidence["responsibilities"] = listConfidence(requirements.responsibilities, in: source)
+        confidence["responsibilities"] = listConfidence(requirements?.responsibilities ?? [], in: source)
 
         return JobExtraction(
             title: title,
@@ -346,13 +416,13 @@ public struct JobExtractor: Sendable {
             currency: deterministic.currency,
             salaryPeriod: deterministic.salaryPeriod,
             applyDeadline: deterministic.applyDeadline,
-            requiredSkills: requirements.requiredSkills,
-            preferredSkills: requirements.preferredSkills,
-            responsibilities: requirements.responsibilities,
+            requiredSkills: requirements?.requiredSkills ?? [],
+            preferredSkills: requirements?.preferredSkills ?? [],
+            responsibilities: requirements?.responsibilities ?? [],
             applyURL: deterministic.applyURL,
             confidenceByField: confidence,
             eligibilityDecision: decision,
-            eligibilityDowngrade: validated.downgradeReason
+            eligibilityDowngrade: downgrade
         )
     }
 
