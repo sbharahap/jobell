@@ -48,6 +48,12 @@ final class ReviewModel {
     /// What analysis found. nil until a posting has been analysed.
     var extraction: JobExtraction?
     var postingMessage: String?
+    /// Things the user must not skim past, kept apart from the neutral summary.
+    ///
+    /// A refused eligibility stage means the posting's work-authorisation wording was never
+    /// read. Shown in the same grey as a count of requirements, it reads as a footnote, and
+    /// someone could take an unread posting for one that raised no objection (brief 12).
+    var postingWarnings: [String] = []
     /// Set once the user takes the tracking decision, so the button can say it is done.
     var isTracked = false
     var exportMessage: String?
@@ -208,6 +214,7 @@ final class ReviewModel {
         postingMessage = nil
         isTracked = false
 
+        postingWarnings = []
         log.info("analyse: start, \(source.count, privacy: .public) chars")
         do {
             let started = Date()
@@ -221,6 +228,7 @@ final class ReviewModel {
                 + result.extraction.responsibilities
             if !found.isEmpty { requirements = found.joined(separator: "\n") }
             postingMessage = Self.summary(of: result)
+            postingWarnings = Self.warnings(of: result)
             stage = .setup
         } catch {
             log.error("analyse: failed: \(String(describing: error), privacy: .public)")
@@ -243,24 +251,28 @@ final class ReviewModel {
             + extraction.responsibilities.count
         var parts = ["Read \(found) requirement\(found == 1 ? "" : "s")."]
 
-        // Said first, because a stage that was refused is the one thing here that a reader would
-        // otherwise mistake for a finding about the posting.
-        if !result.refusedStages.isEmpty {
-            let names = result.refusedStages.joined(separator: " and ")
-            parts.insert(
-                "The on-device safety system declined to read this posting for \(names), so that part was not analysed and nothing was assumed in its place.",
-                at: 0)
-        }
-        // Shown, not swallowed. The user is the one who can tell an invented requirement from a
-        // badly read posting, and they cannot if the drop is silent.
-        if !extraction.droppedRequirements.isEmpty {
-            parts.append("Dropped \(extraction.droppedRequirements.count) requirement(s) the posting does not contain: \(extraction.droppedRequirements.joined(separator: ", ")).")
-        }
         if extraction.company?.isEmpty ?? true { parts.append("No company name stated.") }
         if extraction.applyDeadline == nil {
             parts.append("No deadline stated, so none is stored and none can be reminded about.")
         }
         return parts.joined(separator: " ")
+    }
+
+    private static func warnings(of result: JobExtractor.Result) -> [String] {
+        var warnings: [String] = []
+        if result.refusedStages.contains("eligibility") {
+            warnings.append("The work-authorisation wording in this posting was never read: the on-device safety system refused that stage. Nothing was assumed in its place, so read the posting's own words on visas and location before you apply.")
+        }
+        for stage in result.refusedStages where stage != "eligibility" {
+            warnings.append("The \(stage) stage was refused by the on-device safety system, so those fields are missing rather than empty.")
+        }
+        // Shown, not swallowed. The user is the one who can tell an invented requirement from a
+        // badly read posting, and they cannot if the drop is silent.
+        let dropped = result.extraction.droppedRequirements
+        if !dropped.isEmpty {
+            warnings.append("Dropped \(dropped.count) requirement\(dropped.count == 1 ? "" : "s") the posting does not contain: \(dropped.joined(separator: ", ")).")
+        }
+        return warnings
     }
 
     /// Saves the posting so the widget can show it. Reversible, and the user asked for it.

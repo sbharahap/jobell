@@ -193,6 +193,19 @@ private struct StartPanel: View {
                     }
                 }
 
+                if !model.postingWarnings.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(model.postingWarnings, id: \.self) { warning in
+                            Label(warning, systemImage: "exclamationmark.triangle")
+                                .font(.caption)
+                                .foregroundStyle(.orange)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .padding(10)
+                    .background(.orange.opacity(0.08), in: .rect(cornerRadius: 6))
+                }
+
                 if let message = model.postingMessage {
                     Text(message)
                         .font(.caption).foregroundStyle(.secondary)
