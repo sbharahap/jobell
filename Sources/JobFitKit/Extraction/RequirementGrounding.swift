@@ -18,10 +18,14 @@ public enum RequirementGrounding {
         public let dropped: [String]
     }
 
-    /// A requirement is kept when its words occur together in the posting.
+    /// A requirement is kept when its words occur close together in the posting.
     ///
-    /// Contiguity is the point. Matching loose words would let any requirement assembled from
-    /// vocabulary scattered across a long page pass, which is the failure being fixed.
+    /// Not contiguous, and not scattered either. Requiring an exact run of tokens dropped real
+    /// requirements: measured over 25 postings, "report defects" was thrown away because the
+    /// posting says "report any defects", and so were "maintain the appropriate records" and
+    /// "Port Macquarie market knowledge", every word of each present. Allowing loose words
+    /// anywhere would readmit the failure this exists to stop, since a long page contains most
+    /// vocabulary somewhere. A short window does both jobs.
     public static func keep(_ requirements: [String], in source: String) -> Result {
         let haystack = tokens(of: source)
         var kept: [String] = []
@@ -38,14 +42,41 @@ public enum RequirementGrounding {
         return Result(kept: kept, dropped: dropped)
     }
 
+    /// Stemmed on both sides, using the same suffix stripping the skill vocabulary already
+    /// applies. Measured: "report defects" was dropped from a posting that says "reporting
+    /// defects", which is a verb tense, not an invention.
     private static func tokens(of text: String) -> [String] {
-        SourceGrounding.normalize(text).split(separator: " ").map(String.init)
+        SourceGrounding.normalize(text)
+            .split(separator: " ")
+            .map { fold(String($0)) }
     }
 
+    /// `SkillVocabulary.stem` alone leaves "managing" as "manag" and "manage" as "manage", so a
+    /// posting saying one and a requirement saying the other still failed to match. The trailing
+    /// vowel is dropped here rather than inside the shared stemmer, because that stemmer is what
+    /// the measured set B and set C results rest on and widening it would move those baselines
+    /// for a reason that has nothing to do with them.
+    private static func fold(_ word: String) -> String {
+        let stemmed = SkillVocabulary.stem(word)
+        guard stemmed.count > 4, stemmed.hasSuffix("e") else { return stemmed }
+        return String(stemmed.dropLast())
+    }
+
+    /// How many extra words may sit between a requirement's own words. Enough for the articles
+    /// and conjunctions a posting writes and a summary drops ("report any defects"), not enough
+    /// to join two unrelated sentences.
+    private static let slack = 4
+
     private static func contains(_ haystack: [String], _ needle: [String]) -> Bool {
-        guard needle.count <= haystack.count else { return false }
-        for start in 0...(haystack.count - needle.count) {
-            if Array(haystack[start..<(start + needle.count)]) == needle { return true }
+        guard !needle.isEmpty, needle.count <= haystack.count else { return false }
+        if needle.count == 1 { return haystack.contains(needle[0]) }
+
+        let window = needle.count + Self.slack
+        let wanted = Set(needle)
+        guard window <= haystack.count else { return Set(haystack).isSuperset(of: wanted) }
+
+        for start in 0...(haystack.count - window) {
+            if Set(haystack[start..<(start + window)]).isSuperset(of: wanted) { return true }
         }
         return false
     }

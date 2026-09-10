@@ -61,3 +61,28 @@ struct PartialExtractionTests {
         #expect(result.confidenceByField["requiredSkills"] == .notFound)
     }
 }
+
+/// The two language failures need opposite explanations (brief 10).
+@Suite("Language failure messages")
+struct LanguageFailureMessageTests {
+    /// The measured falsehood: a posting the detector read as English at 80%, in a language the
+    /// model does list, was told the model "does not read English".
+    @Test("a model-side refusal does not blame the language")
+    func modelRefusalDoesNotBlameTheLanguage() throws {
+        let message = try #require(
+            ExtractionError.modelRefusedLanguage(
+                stage: "identity", detected: "English", confidence: 0.8
+            ).errorDescription)
+        #expect(message.contains("this particular text"))
+        #expect(!message.contains("does not read that language"))
+    }
+
+    @Test("a gate refusal does name the language")
+    func gateRefusalNamesTheLanguage() throws {
+        let message = try #require(
+            ExtractionError.unsupportedLanguage(detected: "Croatian", confidence: 0.9)
+                .errorDescription)
+        #expect(message.contains("Croatian"))
+        #expect(message.contains("does not read that language"))
+    }
+}

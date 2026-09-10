@@ -37,8 +37,25 @@ struct RequirementGroundingTests {
         #expect(RequirementGrounding.keep(["Machine-Learning"], in: posting).kept.count == 1)
     }
 
-    /// The words must appear together. Otherwise any requirement assembled from vocabulary
-    /// scattered across the page would pass, which is the failure this exists to stop.
+    /// A posting writes words a summary drops. Measured over 25 postings: "report defects" was
+    /// thrown away because the posting says "report any defects", with every word present.
+    @Test("small words between the requirement's own words do not break the match")
+    func interveningWordsAreTolerated() {
+        let source = "You will report any defects and maintain all of the appropriate records."
+        #expect(RequirementGrounding.keep(["report defects"], in: source).kept.count == 1)
+        #expect(RequirementGrounding.keep(["maintain the appropriate records"], in: source).kept.count == 1)
+    }
+
+    /// A verb tense is not an invention.
+    @Test("a difference of tense does not drop a requirement")
+    func tenseDoesNotDecideIt() {
+        let source = "You will be reporting defects and managing the records."
+        #expect(RequirementGrounding.keep(["report defects"], in: source).kept.count == 1)
+        #expect(RequirementGrounding.keep(["manage records"], in: source).kept.count == 1)
+    }
+
+    /// The words must still appear near each other. Otherwise any requirement assembled from
+    /// vocabulary scattered across the page would pass, which is the failure this exists to stop.
     @Test("words scattered across the posting do not count as a match")
     func scatteredWordsAreNotAMatch() {
         let result = RequirementGrounding.keep(["learning pipelines"], in: posting)
