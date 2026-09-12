@@ -14,7 +14,11 @@ public enum ExtractionError: Error, LocalizedError {
     /// one message produced a real falsehood: a posting the detector read as English at 80%
     /// confidence, in a language the model does list, was reported as "the on-device model does
     /// not read English".
-    case modelRefusedLanguage(stage: String, detected: String, confidence: Double)
+    ///
+    /// `detectedIsListed` says whether the detected language is one the model lists. The first
+    /// version of this message asserted that it was, unconditionally, and so told the user
+    /// "Indonesian ... which the model does list" about a language the model does not read.
+    case modelRefusedLanguage(stage: String, detected: String, confidence: Double, detectedIsListed: Bool)
 
     public var errorDescription: String? {
         switch self {
@@ -27,8 +31,12 @@ public enum ExtractionError: Error, LocalizedError {
             return "The model failed during \(stage): \(underlying)"
         case .unsupportedLanguage(let detected, let confidence):
             return "This posting appears to be written in \(detected), and the on-device model does not read that language. It supports 23 languages and refuses anything else outright, so nothing could be extracted. Detection confidence \(Int(confidence * 100))%. An English posting, or the English version of this one, will work."
-        case .modelRefusedLanguage(let stage, let detected, let confidence):
-            return "The on-device model refused this posting during \(stage), reporting it as a language or locale it does not handle. That is not a statement about \(detected), which the detector read at \(Int(confidence * 100))% confidence and which the model does list: it is this particular text it would not read. Mixed-language pages and unusual place names both provoke it. Pasting just the job description, without the surrounding page, usually works."
+        case .modelRefusedLanguage(let stage, let detected, let confidence, let listed):
+            let percent = Int(confidence * 100)
+            if listed {
+                return "The on-device model refused this posting during \(stage), reporting it as a language or locale it does not handle. That is not a statement about \(detected), which the detector read at \(percent)% confidence and which the model does list: it is this particular text it would not read. Mixed-language pages and unusual place names both provoke it. Pasting just the job description, without the surrounding page, usually works."
+            }
+            return "The on-device model refused this posting during \(stage) as a language it does not read. The detector's best guess was \(detected) at \(percent)% confidence, too unsure to refuse up front, and \(detected) is not one of the model's languages. An English version of the posting will work."
         case .tooLongForContext(let stage, let used, let contextSize):
             return "This posting needs about \(used) tokens for \(stage), and the on-device model has \(contextSize) to work with. Nothing was analysed: cutting the posting short would risk dropping a work-authorization requirement in the closing lines. Try fewer screenshots covering just the job description, or paste the posting text without the page furniture."
         case .guardrailRefused(let stage, let attempts):
@@ -269,7 +277,8 @@ public struct JobExtractor: Sendable {
                 if case .unsupportedLanguageOrLocale = error {
                     throw ExtractionError.modelRefusedLanguage(
                         stage: stage,
-                        detected: detection.displayName, confidence: detection.confidence
+                        detected: detection.displayName, confidence: detection.confidence,
+                        detectedIsListed: detection.languageCode.map(LanguageGate.modelSupports) ?? false
                     )
                 }
                 throw ExtractionError.generationFailed(stage: stage, underlying: String(describing: error))

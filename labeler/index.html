@@ -130,7 +130,7 @@ function renderFields() {
       el = document.createElement("input");
       el.type = f.type === "int" ? "number" : "text";
       if (f.type === "isodate") el.placeholder = "YYYY-MM-DD";
-      if (f.type === "list") el.placeholder = "comma separated";
+      if (f.type === "list") el.placeholder = "names only, comma separated: Python, PyTorch, Kubernetes";
     }
     el.id = "f_" + f.key;
     el.dataset.type = f.type;
@@ -243,6 +243,22 @@ async function saveAndNext() {
   const missing = schema.labelFields.filter((f) => f.required && fields[f.key] == null);
   if (missing.length) {
     $("status").textContent = "Required: " + missing.map((f) => f.key).join(", ");
+    return;
+  }
+  // A list field holds names. Pasting a requirements paragraph into it used to be accepted in
+  // silence and split at every comma, which labelled all 50 postings of set A with sentence
+  // fragments ("or a related field. • 1-3 years of experience") that no skill name can ever
+  // match, so every skill score measured against them was meaningless. Refuse, and say which.
+  const sentenceLike = [];
+  for (const f of schema.labelFields.filter((f) => f.type === "list")) {
+    for (const entry of fields[f.key] || []) {
+      if (entry.split(/\s+/).length > 5 || /[•:;]/.test(entry)) sentenceLike.push(f.key + ": " + entry);
+    }
+  }
+  if (sentenceLike.length) {
+    $("status").textContent =
+      "Skill lists take names, not sentences. Rewrite: " + sentenceLike.slice(0, 3).join("  |  ") +
+      (sentenceLike.length > 3 ? "  (+" + (sentenceLike.length - 3) + " more)" : "");
     return;
   }
   await fetch("/api/label", {

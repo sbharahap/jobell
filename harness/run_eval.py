@@ -386,6 +386,9 @@ def main():
              "a prompt changes, and isolate how much accuracy the OCR path costs.",
     )
     parser.add_argument("--limit", type=int, help="score only the first N labeled items")
+    parser.add_argument(
+        "--rescore", metavar="ITEMS_JSONL",
+        help="score a saved *-items.jsonl against the current labels without running the model")
     args = parser.parse_args()
 
     if not BINARY.exists():
@@ -411,10 +414,27 @@ def main():
             print(f"Set {set_name}: nothing labeled yet, skipping.")
             continue
 
+        # Each item's raw output is written as it completes. The report alone keeps only
+        # aggregates, so a 15-minute run on 50 postings used to leave nothing to diagnose a
+        # strange score with, and a crash part-way lost everything before it. With this file a
+        # run can also be rescored after a metric changes, without calling the model again.
+        items_path = REPORTS / f"eval-{stamp}-set{set_name}-items.jsonl"
         rows = []
-        for i, label in enumerate(labels, 1):
-            print(f"Set {set_name} [{i}/{len(labels)}] {label['item_id']}", flush=True)
-            rows.append({"label": label, "result": run_item(label, corpus)})
+        if args.rescore:
+            rows = read_jsonl(Path(args.rescore))
+            wanted = {label["item_id"] for label in labels}
+            by_id = {label["item_id"]: label for label in labels}
+            # The label comes from the current labels file, so corrected labels are picked up.
+            rows = [{"label": by_id[r["label"]["item_id"]], "result": r["result"]}
+                    for r in rows if r["label"]["item_id"] in wanted]
+        else:
+            with items_path.open("w", encoding="utf-8") as sink:
+                for i, label in enumerate(labels, 1):
+                    print(f"Set {set_name} [{i}/{len(labels)}] {label['item_id']}", flush=True)
+                    row = {"label": label, "result": run_item(label, corpus)}
+                    rows.append(row)
+                    sink.write(json.dumps(row, ensure_ascii=False) + "\n")
+                    sink.flush()
 
         report = build_report(rows, set_name)
         version = report["promptVersion"] or "unknown"

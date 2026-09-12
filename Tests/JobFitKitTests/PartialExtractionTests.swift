@@ -71,10 +71,22 @@ struct LanguageFailureMessageTests {
     func modelRefusalDoesNotBlameTheLanguage() throws {
         let message = try #require(
             ExtractionError.modelRefusedLanguage(
-                stage: "identity", detected: "English", confidence: 0.8
+                stage: "identity", detected: "English", confidence: 0.8, detectedIsListed: true
             ).errorDescription)
         #expect(message.contains("this particular text"))
         #expect(!message.contains("does not read that language"))
+    }
+
+    /// Measured on set A: an Indonesian posting detected at 56%, below the gate's threshold, was
+    /// refused by the model and then described as being in a language "the model does list".
+    @Test("a model-side refusal of an unlisted language does not claim the language is listed")
+    func unlistedLanguageIsNotCalledListed() throws {
+        let message = try #require(
+            ExtractionError.modelRefusedLanguage(
+                stage: "identity", detected: "Indonesian", confidence: 0.56, detectedIsListed: false
+            ).errorDescription)
+        #expect(!message.contains("does list"))
+        #expect(message.contains("not one of the model's languages"))
     }
 
     @Test("a gate refusal does name the language")
