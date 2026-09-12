@@ -139,3 +139,52 @@ struct SalaryPeriodTests {
         #expect(fields.salaryPeriod == .unspecified)
     }
 }
+
+/// Currency is regex-extracted, so it is the one field no validator second-guesses. Set A, 40
+/// scored postings, put it at 0.275: in 20 postings it reported a currency where no salary was
+/// stated at all, and in others it reported EUR for a dollar salary. Both came from here.
+@Suite("Currency extraction")
+struct CurrencyExtractionTests {
+    /// A currency on its own describes no salary. Returning one made "EUR" appear on postings
+    /// that state no pay whatsoever (brief 0.1).
+    @Test("no salary figure means no currency")
+    func noSalaryNoCurrency() {
+        let (min, _, currency) = DeterministicExtractor.salaryRange(
+            in: "We are a European team paying competitive salaries in USD.")
+        #expect(min == nil)
+        #expect(currency == nil)
+    }
+
+    /// The measured EUR fault: "neural" contains the letters E-U-R, and codes were searched as
+    /// substrings of the whole page before symbols were checked at all.
+    @Test("a currency code inside another word is not a currency")
+    func codeInsideAWordIsIgnored() {
+        let (_, _, currency) = DeterministicExtractor.salaryRange(
+            in: "Build neural ranking models for an academic decade. Pay: $150,000 - $190,000.")
+        #expect(currency == "USD")
+    }
+
+    /// The currency that counts is the one written next to the figure, not one mentioned
+    /// somewhere else on a page that lists offices in several countries.
+    @Test("the currency beside the figure wins over one elsewhere on the page")
+    func nearestCurrencyWins() {
+        let (_, _, currency) = DeterministicExtractor.salaryRange(
+            in: "Offices in London (GBP payroll) and Berlin. Salary range: $140,000 - $180,000 per year.")
+        #expect(currency == "USD")
+    }
+
+    @Test("a code written after the figure is found")
+    func trailingCodeIsFound() {
+        let (_, _, currency) = DeterministicExtractor.salaryRange(in: "Salary 120k - 160k CAD per year")
+        #expect(currency == "CAD")
+    }
+
+    /// A figure with no currency written near it is left without one, not given a default.
+    @Test("a figure with no currency beside it is not given one")
+    func bareFigureHasNoCurrency() {
+        let (min, _, currency) = DeterministicExtractor.salaryRange(
+            in: "European Research team. Compensation: 120,000 - 160,000 annually.")
+        #expect(min == 120_000)
+        #expect(currency == nil)
+    }
+}

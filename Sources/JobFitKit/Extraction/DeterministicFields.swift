@@ -35,9 +35,8 @@ public enum DeterministicExtractor {
     /// Matches "$120,000 - $160,000", "120k-160k USD", "IDR 15.000.000 - 20.000.000".
     /// A single figure yields min only; the max stays nil rather than being duplicated.
     static func salaryRange(in text: String) -> (Int?, Int?, String?) {
-        let currency = detectCurrency(in: text)
         let pattern = #"(?<![\d.,])(\d{1,3}(?:[.,]\d{3})+|\d{2,7})\s*([kK])?\s*(?:-|–|—|to)\s*(?:[$€£¥₹]|Rp)?\s*(\d{1,3}(?:[.,]\d{3})+|\d{2,7})\s*([kK])?"#
-        guard let regex = try? NSRegularExpression(pattern: pattern) else { return (nil, nil, currency) }
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return (nil, nil, nil) }
         let range = NSRange(text.startIndex..., in: text)
 
         for match in regex.matches(in: text, range: range) {
@@ -48,9 +47,48 @@ public enum DeterministicExtractor {
             // Reject year ranges ("2019 - 2023") and experience ranges ("3 - 5 years").
             guard low >= 1000 || high >= 1000 else { continue }
             guard !(low > 1900 && high < 2100 && low < 2100) else { continue }
-            return (low, high, currency)
+            guard let matched = Range(match.range, in: text) else { continue }
+            return (low, high, currency(beside: matched, in: text))
         }
-        return (nil, nil, currency)
+        // No figure, no currency. Returning the page's currency here put "EUR" on set A postings
+        // that state no pay at all, 20 of 40 (brief 0.1).
+        return (nil, nil, nil)
+    }
+
+    /// How far either side of the figure a currency may sit. "$140,000 - $180,000" carries it
+    /// inside the match; "120k - 160k CAD per year" a few characters after.
+    private static let currencyReach = 16
+
+    /// The currency written next to the figure, or nil.
+    ///
+    /// Only next to it. The first version searched the whole page, codes before symbols, as
+    /// substrings - so "neural" (N-EUR-AL) made a dollar salary EUR, "academic" made it CAD, and
+    /// a page naming a GBP payroll office labelled a USD range GBP. A figure with no currency
+    /// beside it is left without one rather than given the page's.
+    private static func currency(beside figure: Range<String.Index>, in text: String) -> String? {
+        let start = text.index(figure.lowerBound, offsetBy: -currencyReach, limitedBy: text.startIndex)
+            ?? text.startIndex
+        let end = text.index(figure.upperBound, offsetBy: currencyReach, limitedBy: text.endIndex)
+            ?? text.endIndex
+        let window = String(text[start..<end])
+
+        for (symbol, code) in currencySymbols where window.contains(symbol) {
+            // "Rp" is letters, so it needs the same word boundary as a code.
+            if symbol.first?.isLetter == true, !containsWord(symbol, in: window, caseSensitive: true) {
+                continue
+            }
+            return code
+        }
+        for code in currencyCodes where containsWord(code, in: window, caseSensitive: false) {
+            return code
+        }
+        return nil
+    }
+
+    private static func containsWord(_ word: String, in text: String, caseSensitive: Bool) -> Bool {
+        var options: String.CompareOptions = [.regularExpression]
+        if !caseSensitive { options.insert(.caseInsensitive) }
+        return text.range(of: "(?<![A-Za-z])\(word)(?![A-Za-z])", options: options) != nil
     }
 
     private static func amount(_ text: String, _ match: NSTextCheckingResult, value: Int, suffix: Int) -> Int? {
@@ -81,12 +119,6 @@ public enum DeterministicExtractor {
         return .unspecified
     }
 
-    private static func detectCurrency(in text: String) -> String? {
-        let upper = text.uppercased()
-        for code in currencyCodes where upper.contains(code) { return code }
-        for (symbol, code) in currencySymbols where text.contains(symbol) { return code }
-        return nil
-    }
 
     // MARK: - Deadline
 
