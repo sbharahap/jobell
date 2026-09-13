@@ -70,6 +70,16 @@ public struct TailoringValidator: Sendable {
             )
         }
 
+        let supportedKeys = " " + SkillVocabulary.normalizeKey(cited + "\n" + suggestion.originalText) + " "
+        let addedStanding = Self.qualitativeClaims(in: suggestion.proposedText)
+            .filter { !supportedKeys.contains(" " + SkillVocabulary.normalizeKey($0) + " ") }
+        guard addedStanding.isEmpty else {
+            return reject(
+                suggestion,
+                "claims standing, leadership or scale the cited evidence does not state: \(addedStanding.joined(separator: ", "))"
+            )
+        }
+
         return Suggestion(
             id: suggestion.id,
             anchorRange: suggestion.anchorRange,
@@ -134,6 +144,43 @@ public struct TailoringValidator: Sendable {
             }
         }
         return tokens
+    }
+
+    /// Words asserting standing, leadership or scale.
+    ///
+    /// `claimTokens` catches technologies and figures and deliberately ignores ordinary words,
+    /// which let these through: probed, the validator passed "Led a team ... serving many
+    /// customer teams" and "scalable, reliable full-stack solutions" on a line whose evidence
+    /// said neither, and on real output it offered "Expert in Prompt Engineering". Each is an
+    /// interview question the user would have to answer.
+    ///
+    /// A list, chosen by the user over rejecting every new word, which would also block
+    /// "Developed" for "Built". Its weakness is that a claim worded outside it passes, so it is
+    /// written to be extended rather than to be complete. Terms are matched stemmed and as whole
+    /// words, and none is a fragment of a technical term: "deep" is absent because of "deep
+    /// learning", "master" because of "Master's degree".
+    static let standingClaims: [String] = [
+        // Self-rating
+        "expert", "expertise", "extensive", "extensively", "seasoned", "veteran", "proficient",
+        "proficiency", "mastery", "accomplished", "proven", "track record", "world class",
+        "highly skilled", "specialist", "specializing", "specialized", "senior", "advanced",
+        // Leadership and ownership
+        "led", "managed", "mentored", "supervised", "spearheaded", "headed", "oversaw",
+        "championed", "drove", "team lead", "leadership", "cross functional", "stakeholders",
+        // Scale and impact
+        "scalable", "at scale", "large scale", "high traffic", "high availability",
+        "mission critical", "enterprise", "production grade", "reliable", "robust",
+        "efficient", "efficiently", "optimized", "high performance", "significantly",
+        "dramatically", "millions", "thousands", "customer", "customers",
+        // Found by Set C's independent check, outside the first list: a rewrite offered "LLM
+        // pipelines for real-time and near-real-time data processing" to a resume that says
+        // nothing about latency, borrowing the phrase from the posting.
+        "real time", "low latency", "high throughput", "streamlined",
+    ]
+
+    static func qualitativeClaims(in text: String) -> [String] {
+        let haystack = " " + SkillVocabulary.normalizeKey(text) + " "
+        return standingClaims.filter { haystack.contains(" " + SkillVocabulary.normalizeKey($0) + " ") }
     }
 
     /// "we", "our team", "kami": the sentence says a group did it and not who.

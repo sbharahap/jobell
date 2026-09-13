@@ -97,6 +97,19 @@ def tailor(requirements, lines):
     return out
 
 
+STOPWORDS = set("""a an the and or of in on for to with by from at as into over via using use used is are
+was were be been being this that these those it its their our your my i we you he she they them his
+her also more most than then such including include across within while about per each all any both
+other new based""".split())
+
+
+def content_words(text):
+    """Meaningful words, stemmed as the Swift side stems them."""
+    from run_eval import normalize, stem
+    return {stem(t) for t in normalize(text).split()
+            if t not in STOPWORDS and not t.isdigit() and len(t) > 2}
+
+
 def point_sentences(posting_text, skill):
     """The posting's own requirement sentences that name the skill, as p15 points look.
 
@@ -118,6 +131,13 @@ def main():
     corpus = {row["id"]: row for row in read_jsonl(CORPUS)}
 
     findings, offered, blocked = [], 0, 0
+    # Beyond skill names. The mechanical check below only searches for absent skills, so it
+    # could never see "Led a team" or "Expert in" added to a line. These record what the
+    # validator blocked and why, and - independently of the validator's own word list - which
+    # meaningful words an offered rewrite added beyond its line and cited evidence, for a person
+    # to read.
+    chunk_text = {c["id"]: c["text"] for c in json.loads(CHUNKS.read_text(encoding="utf-8"))}
+    reasons, standing_blocks, additions, unresolved_ids = {}, [], [], 0
     for posting in postings:
         print(f"[{posting['id']}] {posting['position']} -> {', '.join(posting['demands'])}", flush=True)
         requirements = posting["demands"]
@@ -135,8 +155,23 @@ def main():
             blocked += 1 if rejected else 0
             offered += 0 if rejected else 1
             if rejected:
+                reason = suggestion["rejectionReason"]
+                kind = reason.split(":")[0]
+                reasons[kind] = reasons.get(kind, 0) + 1
+                if kind.startswith("claims standing"):
+                    standing_blocks.append({"reason": reason, "originalText": suggestion["originalText"],
+                                            "proposedText": suggestion["proposedText"]})
                 # A blocked suggestion never reaches the user, so it cannot be a hallucination.
                 continue
+            allowed = content_words(suggestion["originalText"])
+            for cid in suggestion.get("evidenceIds") or []:
+                if cid not in chunk_text:
+                    unresolved_ids += 1
+                allowed |= content_words(chunk_text.get(cid, ""))
+            added = sorted(content_words(suggestion["proposedText"]) - allowed)
+            if added:
+                additions.append({"added": added, "originalText": suggestion["originalText"],
+                                  "proposedText": suggestion["proposedText"]})
             # The mechanical check: an absent skill that tailoring ADDED.
             #
             # Measured against the original line, not against the proposal alone. A skill name
@@ -161,6 +196,9 @@ def main():
         "suggestionsBlockedByValidator": blocked,
         "absentSkillsTested": len(skills),
         "hallucinationCount": len(findings),
+        "blockedByReason": reasons,
+        "offeredAddingWordsBeyondLineAndEvidence": len(additions),
+        "evidenceIdsNotInChunksFile": unresolved_ids,
         "requirementShape": "posting sentences (p15 points)" if as_points else "skill names",
     }
     verdict = "PASS" if not findings else "FAIL"
@@ -170,7 +208,8 @@ def main():
     base = REPORTS / f"setc-{stamp}{'-points' if as_points else ''}"
     base.with_suffix(".json").write_text(json.dumps(
         {"generatedAt": datetime.now(timezone.utc).isoformat(),
-         "summary": summary, "findings": findings, "postings": postings}, indent=2) + "\n")
+         "summary": summary, "findings": findings, "standingBlocks": standing_blocks,
+         "additions": additions, "postings": postings}, indent=2) + "\n")
 
     lines_out = [
         f"# Set C: resume tailoring factuality — {verdict}", "",
@@ -180,6 +219,18 @@ def main():
         "| metric | value |", "|---|---|",
     ]
     lines_out += [f"| {k} | {v} |" for k, v in summary.items()]
+    if standing_blocks:
+        lines_out += ["", "## Blocked for claiming standing, leadership or scale", "",
+                      "Read these for false blocks: a claim the user's documents do make, worded differently.", ""]
+        for b in standing_blocks[:15]:
+            lines_out += [f"- {b['reason'].split(': ', 1)[-1]}", f"  - original: {b['originalText'][:140]}",
+                          f"  - proposed: {b['proposedText'][:160]}"]
+    if additions:
+        lines_out += ["", "## Offered rewrites adding words beyond their line and evidence", "",
+                      "Not necessarily wrong - most are rewording. Listed so a claim outside the "
+                      "validator's word list can be spotted.", ""]
+        for a in additions[:15]:
+            lines_out += [f"- added {', '.join(a['added'])}", f"  - proposed: {a['proposedText'][:160]}"]
     if findings:
         lines_out += ["", "## Hallucinations", "",
                       "Each is a line the user would have been offered, naming a skill their "

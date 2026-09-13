@@ -251,14 +251,16 @@ final class ReviewModel {
             let found = result.extraction.requiredSkills
                 + result.extraction.preferredSkills
                 + result.extraction.responsibilities
-            // Names, not p15 points. Set C run with posting sentences as requirements had the model
-            // try to write "3+ years of experience in Apache Airflow and 2+ years in Snowflake"
-            // into the resume; blocked attempts rose from 11 to 47. And TailoringValidator checks
-            // technologies and numbers only, so a borrowed "led a team serving many customer
-            // teams" passes it. Points stay on screen and in the document check; they do not
-            // steer rewrites until the validator can hold qualitative claims too.
-            let forTailoring = result.extraction.requiredSkills + result.extraction.preferredSkills
-                + result.extraction.responsibilities
+            // p15 points steer the rewrites, names are the fallback when the points stage was
+            // refused. Held back until TailoringValidator could stop borrowed standing, leadership
+            // and scale claims: Set C with posting sentences as requirements then measured zero
+            // skill hallucinations, zero unsupported qualitative claims among offered rewrites, and
+            // 76 suggestions offered against 98 for names - fewer, and aimed at what was asked.
+            let points = result.extraction.requiredPoints + result.extraction.preferredPoints
+            let lead = points.isEmpty
+                ? result.extraction.requiredSkills + result.extraction.preferredSkills
+                : points
+            let forTailoring = lead + result.extraction.responsibilities
             if !forTailoring.isEmpty { requirements = forTailoring.joined(separator: "\n") }
             pointChecks = []
             postingMessage = Self.summary(of: result)
