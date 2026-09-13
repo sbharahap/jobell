@@ -162,7 +162,9 @@ struct EvidenceValidatorTests {
     /// whatever the input, or it would become a second source of invention.
     @Test("the validator never strengthens a claim")
     func neverStrengthens() {
-        let order: [SkillClassification: Int] = [.notEvidenced: 0, .evidenced: 1]
+        // yourCall makes no claim, like notEvidenced, so it ranks with it. The matcher assigns it
+        // before any model call and the validator must never produce it from a claim.
+        let order: [SkillClassification: Int] = [.notEvidenced: 0, .yourCall: 0, .evidenced: 1]
         for classification in SkillClassification.allCases {
             for ids in [[], ["resume#1"], ["resume#99"], ["resume#1", "resume#4"]] {
                 let out = validate(SkillResult(
@@ -170,6 +172,7 @@ struct EvidenceValidatorTests {
                     evidenceIds: ids, rationale: ""
                 ))
                 #expect(order[out.classification]! <= order[classification]!)
+                if classification == .evidenced { #expect(out.classification != .yourCall) }
             }
         }
     }

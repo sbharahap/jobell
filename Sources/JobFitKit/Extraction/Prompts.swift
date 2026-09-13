@@ -61,7 +61,12 @@ public enum Prompts {
     ///   brief 10 requires. The prompt does not plead with the model to avoid inventing: set B
     ///   measured that it claimed evidence for 48 of 48 skills the documents do not contain, so
     ///   a request is worth nothing here and only the validator is load-bearing.
-    public static let version = "p14"
+    /// - p15 adds a fourth call for requirement points as phrases (option A, chosen 2026-09-13).
+    ///   p6 told the model to name skills rather than copy sentences, and set A later measured
+    ///   the cost with the labeler's own bullets as the key: 56% of bullets caught, the misses
+    ///   being every point without a technology in it. The names call is unchanged, so what set
+    ///   B and set C were measured on still exists; the points are added beside it.
+    public static let version = "p15"
 
     static func postingPayload(_ source: String) -> String {
         "JOB POSTING:\n\n\(source)"
@@ -131,6 +136,7 @@ public enum Prompts {
             ("identity", identity, postingPayload(source), JobIdentityDraft.generationSchema),
             ("eligibility", eligibility, eligibilityPayload(source), JobEligibilityDraft.generationSchema),
             ("requirements", requirements, postingPayload(source), JobRequirementsDraft.generationSchema),
+            ("requirementPoints", requirementPoints, postingPayload(source), JobRequirementPointsDraft.generationSchema),
         ]
     }
 
@@ -222,6 +228,23 @@ public enum Prompts {
         \(passages)
         """
     }
+
+    static let requirementPoints = """
+    You list the points that make up a job posting's requirements.
+
+    Rules:
+    - One entry per bullet or sentence the posting lists as a requirement or qualification. Do \
+    not merge two points into one, and do not split one point into several.
+    - Keep the posting's own words in their order. Shorten only by dropping filler such as \
+    "Experience with", "Proven", "Strong", "Solid understanding of" or "etc".
+    - Keep every technology and number the point states, such as "3+ years" or "React, TypeScript".
+    - requiredPoints are the ones stated as required or as a must. preferredPoints are the ones \
+    stated as preferred, nice to have, or a bonus. When the posting separates neither, put \
+    everything in requiredPoints.
+    - Leave out the duties of the role, benefits, the company description, legal notices and \
+    how to apply.
+    - Never add a point the posting does not state. Return an empty list rather than inventing.
+    """
 
     static let requirements = """
     You list what a job posting asks for.

@@ -58,10 +58,11 @@ public struct JobExtractor: Sendable {
         public var identityMS: Int = 0
         public var eligibilityMS: Int = 0
         public var requirementsMS: Int = 0
+        public var pointsMS: Int = 0
         /// Guardrail refusals that were retried and recovered. Reported so the rate stays visible
         /// instead of disappearing into a retry loop.
         public var guardrailRetries: Int = 0
-        public var totalMS: Int { identityMS + eligibilityMS + requirementsMS }
+        public var totalMS: Int { identityMS + eligibilityMS + requirementsMS + pointsMS }
     }
 
     public struct Result: Sendable {
@@ -124,9 +125,13 @@ public struct JobExtractor: Sendable {
                                               detection: detection, into: &timings.requirementsMS) {
             try await self.runRequirements(source: source)
         }
+        let points = try await runStage("requirementPoints", refused: &refused, retries: &retries,
+                                        detection: detection, into: &timings.pointsMS) {
+            try await self.runRequirementPoints(source: source)
+        }
         timings.guardrailRetries = retries
 
-        if identity == nil, eligibility == nil, requirements == nil {
+        if identity == nil, eligibility == nil, requirements == nil, points == nil {
             throw ExtractionError.guardrailRefused(
                 stage: refused.joined(separator: ", "), attempts: Self.maxGuardrailAttempts)
         }
@@ -135,6 +140,7 @@ public struct JobExtractor: Sendable {
             identity: identity,
             eligibility: eligibility,
             requirements: requirements,
+            points: points,
             source: source
         )
         return Result(extraction: extraction, timings: timings, refusedStages: refused)
@@ -252,6 +258,18 @@ public struct JobExtractor: Sendable {
         ).content
     }
 
+    private func runRequirementPoints(source: String) async throws -> JobRequirementPointsDraft {
+        let prompt = Prompts.postingPayload(source)
+        try await Self.assertFits("requirementPoints", Prompts.requirementPoints, prompt,
+                                  JobRequirementPointsDraft.generationSchema)
+        let session = LanguageModelSession(instructions: Prompts.requirementPoints)
+        return try await session.respond(
+            to: prompt,
+            generating: JobRequirementPointsDraft.self,
+            options: Self.extractionOptions
+        ).content
+    }
+
     /// The guardrail is probabilistic: the same prompt and posting can be accepted on one call and
     /// refused on the next (measured at roughly 1 in 18 for the eligibility stage). Retrying is
     /// therefore worth doing, but a refusal that survives every attempt is reported, never
@@ -327,6 +345,7 @@ public struct JobExtractor: Sendable {
         identity: JobIdentityDraft?,
         eligibility: JobEligibilityDraft?,
         requirements: JobRequirementsDraft?,
+        points: JobRequirementPointsDraft? = nil,
         source: String
     ) -> JobExtraction {
         let deterministic = DeterministicExtractor.extract(from: source)
@@ -336,7 +355,10 @@ public struct JobExtractor: Sendable {
         let required = RequirementGrounding.keep(requirements?.requiredSkills ?? [], in: source)
         let preferred = RequirementGrounding.keep(requirements?.preferredSkills ?? [], in: source)
         let duties = RequirementGrounding.keep(requirements?.responsibilities ?? [], in: source)
+        let requiredPointsKept = RequirementGrounding.keep(points?.requiredPoints ?? [], in: source)
+        let preferredPointsKept = RequirementGrounding.keep(points?.preferredPoints ?? [], in: source)
         let dropped = required.dropped + preferred.dropped + duties.dropped
+            + requiredPointsKept.dropped + preferredPointsKept.dropped
 
         let title = identity.flatMap { blankToNil($0.title) }
         let company = identity.flatMap { blankToNil($0.company) }
@@ -445,6 +467,8 @@ public struct JobExtractor: Sendable {
             requiredSkills: required.kept,
             preferredSkills: preferred.kept,
             responsibilities: duties.kept,
+            requiredPoints: requiredPointsKept.kept,
+            preferredPoints: preferredPointsKept.kept,
             applyURL: deterministic.applyURL,
             droppedRequirements: dropped,
             confidenceByField: confidence,

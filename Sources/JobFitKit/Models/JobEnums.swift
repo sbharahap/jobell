@@ -53,6 +53,10 @@ public enum SalaryPeriod: String, Codable, Sendable, CaseIterable {
 /// requirement, not that the user is good at it.
 public enum SkillClassification: String, Codable, Sendable, CaseIterable {
     case evidenced, notEvidenced
+    /// Nothing in the requirement can be matched in code, so no verdict is given: the passages
+    /// found for it are shown and the user decides (option A, 2026-09-13). Never counted as a
+    /// gap, because "your documents do not show this" is a claim the check cannot support.
+    case yourCall
 }
 
 public enum FitTier: String, Codable, Sendable, CaseIterable {

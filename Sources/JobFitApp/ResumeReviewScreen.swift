@@ -237,6 +237,11 @@ private struct StartPanel: View {
                     }
                 }
 
+                if let extraction = model.extraction,
+                   !(extraction.requiredPoints.isEmpty && extraction.requiredSkills.isEmpty) {
+                    PointChecksView(model: model)
+                }
+
                 if model.isTracked {
                     Divider()
                     Text("Remind me to apply")
@@ -420,6 +425,91 @@ private struct WorkingPanel: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onReceive(tick) { _ in elapsed += 1 }
+    }
+}
+
+/// Each requirement point with what checking it against the documents produced (option A).
+///
+/// Three outcomes are worded apart on purpose. "Not shown in your documents" is about the user;
+/// "could not be verified" is about the check; "yours to judge" is about what code can check at
+/// all. Collapsing any two of them would tell the user something the system does not know.
+private struct PointChecksView: View {
+    @Bindable var model: ReviewModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Divider()
+            HStack {
+                Text("How your documents compare")
+                    .font(.headline)
+                Spacer()
+                Button(model.pointChecks.isEmpty ? "Check against my documents" : "Check again") {
+                    Task { await model.checkPoints() }
+                }
+                .disabled(model.pointProgress?.hasPrefix("Checking") == true)
+            }
+            Text("Points naming a technology are checked in code against your documents. Points naming nothing code can match are shown with the closest passages and left to you; they are never counted as missing.")
+                .font(.caption).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            if let progress = model.pointProgress {
+                Text(progress).font(.caption).foregroundStyle(.secondary)
+            }
+
+            ForEach(model.pointChecks) { check in
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        if check.point.isPreferred {
+                            Text("Preferred").font(.caption2)
+                                .padding(.horizontal, 5).padding(.vertical, 1)
+                                .background(.quaternary, in: .capsule)
+                        }
+                        Text(check.point.text)
+                            .font(.callout.weight(.medium))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    ForEach(check.results, id: \.skill) { result in
+                        ResultRow(result: result, passages: model.passages,
+                                  showsSubject: !check.point.named.isEmpty)
+                    }
+                }
+                .padding(8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(.quinary, in: .rect(cornerRadius: 6))
+            }
+        }
+    }
+}
+
+private struct ResultRow: View {
+    let result: SkillResult
+    let passages: [String: String]
+    let showsSubject: Bool
+
+    private var label: (String, Color) {
+        switch result.classification {
+        case .evidenced: ("Shown in your documents", .green)
+        case .notEvidenced where result.wasDowngraded: ("Claimed, but could not be verified", .orange)
+        case .notEvidenced: ("Not shown in your documents", .secondary)
+        case .yourCall: ("Yours to judge", .blue)
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 6) {
+                if showsSubject { Text(result.skill).font(.caption.weight(.semibold)) }
+                Text(label.0).font(.caption).foregroundStyle(label.1)
+            }
+            ForEach(result.evidenceIds.prefix(2), id: \.self) { id in
+                if let text = passages[id] {
+                    Text("\u{201C}\(text.prefix(220))\(text.count > 220 ? "…" : "")\u{201D}")
+                        .font(.caption2).italic()
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
     }
 }
 

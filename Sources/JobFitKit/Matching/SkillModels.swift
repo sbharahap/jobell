@@ -62,6 +62,12 @@ public struct FitAssessment: Codable, Sendable {
         requiredResults.filter { $0.classification == .notEvidenced && !$0.wasDowngraded }
     }
 
+    /// Requirements code cannot check, handed to the user with passages rather than a verdict.
+    /// Neither gaps nor strengths, and never counted toward the tier (option A, 2026-09-13).
+    public var yoursToJudge: [SkillResult] {
+        requiredResults.filter { $0.classification == .yourCall }
+    }
+
     /// Requirements where a claim was made and could not be verified. Kept apart from `gaps`
     /// because the two say different things about the user.
     public var unverified: [SkillResult] {

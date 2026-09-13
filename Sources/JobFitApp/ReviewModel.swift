@@ -57,6 +57,22 @@ final class ReviewModel {
     /// Set once the user takes the tracking decision, so the button can say it is done.
     var isTracked = false
 
+    // MARK: - Requirement points against the documents
+
+    /// One requirement point and what checking it produced (option A, 2026-09-13).
+    struct PointCheck: Identifiable {
+        var id: String { point.text + (point.isPreferred ? "#preferred" : "") }
+        let point: RequirementPoint
+        /// One result per named skill in the point, or a single result for the point itself when
+        /// it names nothing (a vocabulary concept, or the user's to judge).
+        let results: [SkillResult]
+    }
+
+    var pointChecks: [PointCheck] = []
+    var pointProgress: String?
+    /// Chunk text by id, so a result's evidence can be quoted rather than referred to.
+    var passages: [String: String] = [:]
+
     // MARK: - Reminder
 
     var reminderLead: ReminderPlanner.Lead = .threeDays
@@ -235,7 +251,16 @@ final class ReviewModel {
             let found = result.extraction.requiredSkills
                 + result.extraction.preferredSkills
                 + result.extraction.responsibilities
-            if !found.isEmpty { requirements = found.joined(separator: "\n") }
+            // Names, not p15 points. Set C run with posting sentences as requirements had the model
+            // try to write "3+ years of experience in Apache Airflow and 2+ years in Snowflake"
+            // into the resume; blocked attempts rose from 11 to 47. And TailoringValidator checks
+            // technologies and numbers only, so a borrowed "led a team serving many customer
+            // teams" passes it. Points stay on screen and in the document check; they do not
+            // steer rewrites until the validator can hold qualitative claims too.
+            let forTailoring = result.extraction.requiredSkills + result.extraction.preferredSkills
+                + result.extraction.responsibilities
+            if !forTailoring.isEmpty { requirements = forTailoring.joined(separator: "\n") }
+            pointChecks = []
             postingMessage = Self.summary(of: result)
             postingWarnings = Self.warnings(of: result)
             stage = .setup
@@ -282,6 +307,53 @@ final class ReviewModel {
             warnings.append("Dropped \(dropped.count) requirement\(dropped.count == 1 ? "" : "s") the posting does not contain: \(dropped.joined(separator: ", ")).")
         }
         return warnings
+    }
+
+    /// Checks each requirement point against the indexed documents.
+    ///
+    /// A point naming technologies is checked name by name, so "React, TypeScript, Go" can come
+    /// back as two shown and one not. A point naming only a vocabulary concept is checked as a
+    /// whole. A point naming nothing code can match is returned as the user's to judge with the
+    /// passages found for it, and never as a gap.
+    func checkPoints() async {
+        guard let extraction else { return }
+        let names = extraction.requiredSkills + extraction.preferredSkills
+        var points = RequirementPoint.link(extraction.requiredPoints, names: names, preferred: false)
+            + RequirementPoint.link(extraction.preferredPoints, names: names, preferred: true)
+        // Names that sit in no point still came from the posting; checked on their own so they
+        // are not lost when the points stage phrased a bullet without them.
+        let covered = Set(points.flatMap(\.named))
+        points += RequirementPoint.link(
+            names.filter { !covered.contains($0) }, names: names, preferred: false)
+
+        pointChecks = []
+        log.info("points: checking \(points.count, privacy: .public)")
+        do {
+            let embedder = try ContextualEmbedder()
+            try await embedder.prepare()
+            let candidates = try KnowledgeStore(url: KnowledgeStore.defaultURL()).candidates()
+            guard !candidates.isEmpty else {
+                pointProgress = "Add your documents first. Every check has to point at a passage in them."
+                return
+            }
+            passages = Dictionary(candidates.map { ($0.chunkID, $0.text) }, uniquingKeysWith: { a, _ in a })
+            let matcher = SkillMatcher(embedder: embedder)
+
+            for (index, point) in points.enumerated() {
+                pointProgress = "Checking \(index + 1) of \(points.count)…"
+                let subjects = point.named.isEmpty ? [point.text] : point.named
+                var results: [SkillResult] = []
+                for subject in subjects {
+                    results.append(try await matcher.judge(skill: subject, named: point.named.isEmpty ? [] : [subject], against: candidates))
+                }
+                pointChecks.append(PointCheck(point: point, results: results))
+            }
+            pointProgress = nil
+            log.info("points: done")
+        } catch {
+            log.error("points: failed: \(String(describing: error), privacy: .public)")
+            pointProgress = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        }
     }
 
     /// Works out what the reminder would be, without creating it.

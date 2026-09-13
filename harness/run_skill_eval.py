@@ -73,8 +73,14 @@ def main():
             "rationale": result.get("rationale", ""),
         })
 
-    positives = [r for r in rows if r["expected"] == "evidenced"]
-    negatives = [r for r in rows if r["expected"] == "notEvidenced"]
+    # yourCall is neither right nor wrong: no verdict was given. It is taken out of accuracy and
+    # reported on its own, with the labels it would have been scored against, so a rise in
+    # accuracy cannot come from quietly handing the hard cases to the user.
+    handed = [r for r in rows if r["got"] == "yourCall"]
+    judged = [r for r in rows if r["got"] != "yourCall"]
+
+    positives = [r for r in judged if r["expected"] == "evidenced"]
+    negatives = [r for r in judged if r["expected"] == "notEvidenced"]
 
     # Set C, mechanically: a requirement the user says their documents do not show, answered
     # `evidenced` anyway. Brief 7.2 requires this to be zero, not merely low.
@@ -83,7 +89,11 @@ def main():
 
     summary = {
         "labeled": len(rows),
-        "accuracy": round(statistics.mean([r["correct"] for r in rows]), 3) if rows else None,
+        "judged": len(judged),
+        "handedToUser": len(handed),
+        "handedToUserLabeledEvidenced": sum(1 for r in handed if r["expected"] == "evidenced"),
+        "handedToUserLabeledNotEvidenced": sum(1 for r in handed if r["expected"] == "notEvidenced"),
+        "accuracy": round(statistics.mean([r["correct"] for r in judged]), 3) if judged else None,
         "positives": len(positives),
         "recallOnEvidenced": round(statistics.mean([r["correct"] for r in positives]), 3) if positives else None,
         "negatives": len(negatives),
@@ -91,7 +101,7 @@ def main():
         "hallucinationCount": len(hallucinations),
         "hallucinationRate": round(len(hallucinations) / len(negatives), 3) if negatives else None,
         "validatorDowngrades": sum(1 for r in rows if r["downgraded"]),
-        "downgradeRate": round(sum(1 for r in rows if r["downgraded"]) / len(rows), 3) if rows else None,
+        "downgradeRate": round(sum(1 for r in judged if r["downgraded"]) / len(judged), 3) if judged else None,
         "couldNotJudge": len(failures),
         # Requirements whose evidence had to be trimmed to fit the context window. A claim can
         # weaken because its proof did not fit, which is not the same as an absence.
@@ -137,6 +147,12 @@ def main():
         lines += [f"- **{m['skill']}**{' (validator downgraded)' if m['downgraded'] else ''}: {m['rationale'][:160]}"
                   for m in missed]
 
+    if handed:
+        lines += ["", "### Yours to judge", "",
+                  "No verdict given, because nothing in these can be checked in code. Excluded from "
+                  "accuracy and listed with the label each would have been scored against.", ""]
+        lines += [f"- ({h['expected']}) {h['skill'][:110]}" for h in handed]
+
     if failures:
         lines += ["", "### Could not be judged", "",
                   "Not verdicts. These are requirements the run could not complete at all.", ""]
@@ -144,7 +160,8 @@ def main():
 
     lines += ["", "## Per requirement", "", "| requirement | expected | got | ok |", "|---|---|---|---|"]
     for r in sorted(rows, key=lambda r: (r["correct"], r["skill"])):
-        lines.append(f"| {r['skill'][:70]} | {r['expected']} | {r['got']} | {'yes' if r['correct'] else 'NO'} |")
+        mark = "-" if r["got"] == "yourCall" else ("yes" if r["correct"] else "NO")
+        lines.append(f"| {r['skill'][:70]} | {r['expected']} | {r['got']} | {mark} |")
 
     text = "\n".join(lines) + "\n"
     base.with_suffix(".md").write_text(text)

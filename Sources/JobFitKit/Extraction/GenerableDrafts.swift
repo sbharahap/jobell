@@ -88,6 +88,20 @@ struct JobRequirementsDraft {
     let responsibilities: [String]
 }
 
+/// Call 4: the requirement points themselves, as short phrases.
+///
+/// A call of its own rather than two more lists on `JobRequirementsDraft`: that stage already
+/// ran out of context at 4090 and 4091 of 4096 tokens on two set A postings, and output tokens
+/// count against the same window.
+@Generable
+struct JobRequirementPointsDraft {
+    @Guide(description: "One short phrase per required point, in the posting's own words")
+    let requiredPoints: [String]
+
+    @Guide(description: "One short phrase per preferred or nice-to-have point, in the posting's own words")
+    let preferredPoints: [String]
+}
+
 @Generable
 enum GenSkillClassification: String, CaseIterable {
     case evidenced, notEvidenced

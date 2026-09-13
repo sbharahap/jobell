@@ -51,7 +51,8 @@
     ],
     "SkillClassification": [
       "evidenced",
-      "notEvidenced"
+      "notEvidenced",
+      "yourCall"
     ],
     "SalaryPeriod": [
       "hourly",

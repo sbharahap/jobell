@@ -43,8 +43,10 @@ public enum FitTierCalculator {
         return FitAssessment(
             tier: tier,
             reason: Self.reason(
-                tier: tier, total: requiredResults.count,
-                gaps: gaps, unverified: unverified, eligibility: eligibility
+                tier: tier, total: requiredResults.filter { $0.classification != .yourCall }.count,
+                gaps: gaps, unverified: unverified,
+                yoursToJudge: requiredResults.filter { $0.classification == .yourCall },
+                eligibility: eligibility
             ),
             eligibility: eligibility,
             requiredResults: requiredResults,
@@ -57,12 +59,13 @@ public enum FitTierCalculator {
         total: Int,
         gaps: [SkillResult],
         unverified: [SkillResult],
+        yoursToJudge: [SkillResult],
         eligibility: EligibilityDecision
     ) -> String {
         var parts: [String] = []
         switch tier {
         case .strongFit:
-            parts.append("Every one of the \(total) stated requirements is backed by your documents.")
+            parts.append("Every one of the \(total) checkable requirements is backed by your documents.")
         case .stretchFit:
             parts.append("\(total - gaps.count - unverified.count) of \(total) requirements are backed by your documents.")
         case .notReady:
@@ -77,6 +80,10 @@ public enum FitTierCalculator {
             // Said plainly and kept apart from the gaps: this is the system admitting a limit,
             // not a judgement about the user.
             parts.append("Claimed but not verifiable: \(unverified.map(\.skill).joined(separator: ", ")). That is a limit of the search, not a finding about you.")
+        }
+        if !yoursToJudge.isEmpty {
+            // Not a gap and not a strength. Said as what it is: a limit of what code can check.
+            parts.append("Yours to judge, because nothing in them can be checked in code: \(yoursToJudge.map(\.skill).joined(separator: "; ")).")
         }
         parts.append(eligibility.reason)
         return parts.joined(separator: " ")

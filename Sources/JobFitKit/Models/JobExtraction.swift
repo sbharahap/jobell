@@ -24,6 +24,11 @@ public struct JobExtraction: Codable, Sendable {
     public var requiredSkills: [String]
     public var preferredSkills: [String]
     public var responsibilities: [String]
+    /// The posting's requirement points as short phrases, one per bullet (option A, 2026-09-13).
+    /// Technology names alone caught 56% of set A's labeled bullets; these carry the rest, such
+    /// as "3+ years driving full-stack development with large-scale data".
+    public var requiredPoints: [String] = []
+    public var preferredPoints: [String] = []
     public var applyURL: String?
 
     /// Per-field certainty, keyed by the property name. Required by brief 4 and surfaced in

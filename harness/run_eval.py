@@ -329,6 +329,27 @@ def build_report(rows, set_name):
             "metric": "share of labeled requirement bullets that an extracted item came from",
             "score": score, "n": n}
 
+        # p15's points, scored the same way so the two can be read side by side. Absent from
+        # runs before p15, where every row below would be None.
+        points = lambda r, key: extraction(r).get(key) or []
+        if any(points(r, "requiredPoints") or points(r, "preferredPoints") for r in scored):
+            for key, lkey, name in (("requiredPoints", "requiredSkills", "required"),
+                                    ("preferredPoints", "preferredSkills", "preferred")):
+                score, n = mean_of(section_precision(label(r).get(lkey), points(r, key)) for r in scored)
+                per_field[f"points: {name} section precision"] = {
+                    "metric": f"share of {name} points found in the labeled {name} text",
+                    "score": score, "n": n}
+            all_points = lambda r: points(r, "requiredPoints") + points(r, "preferredPoints")
+            score, n = mean_of(bullet_recall(union(r, "label"), all_points(r)) for r in scored)
+            per_field["points: bullet recall"] = {
+                "metric": "share of labeled requirement bullets that a point came from",
+                "score": score, "n": n}
+            score, n = mean_of(bullet_recall(union(r, "label"), all_points(r) + union(r, "pred"))
+                               for r in scored)
+            per_field["names + points: bullet recall"] = {
+                "metric": "share of labeled bullets caught by a name or a point",
+                "score": score, "n": n}
+
     # Eligibility, reported on its own and split by the deceptive cases (brief 7.1, 7.2).
     def eligibility_stats(subset):
         if not subset:
@@ -379,7 +400,9 @@ def build_report(rows, set_name):
     retries = sum((r["result"].get("timings") or {}).get("guardrailRetries", 0) for r in scored)
 
     latency = {}
-    stages = ["identityMS", "eligibilityMS", "requirementsMS"]
+    # pointsMS is p15's fourth call. Left out, the report showed an unchanged total while every
+    # posting was taking three seconds longer.
+    stages = ["identityMS", "eligibilityMS", "requirementsMS", "pointsMS"]
     for stage in stages:
         values = [(r["result"].get("timings") or {}).get(stage) for r in scored]
         values = [v for v in values if v is not None]

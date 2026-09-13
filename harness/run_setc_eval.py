@@ -13,6 +13,7 @@ defend in an interview they were invited to on the strength of it.
 import json
 import re
 import subprocess
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -96,17 +97,39 @@ def tailor(requirements, lines):
     return out
 
 
+def point_sentences(posting_text, skill):
+    """The posting's own requirement sentences that name the skill, as p15 points look.
+
+    A harder test than the bare name: a sentence carries a duration and context ("3+ years
+    running Kubernetes in production") and invites the rewrite to borrow all of it."""
+    pattern = re.compile(rf"(?<![A-Za-z0-9]){re.escape(skill)}(?![A-Za-z0-9])", re.I)
+    parts = re.split(r"(?:\n|•|\u2022|(?<=[.;])\s+)", posting_text)
+    return [p.strip(" -*\t") for p in parts
+            if pattern.search(p) and 3 <= len(p.split()) <= 40][:2]
+
+
 def main():
+    as_points = "--points" in sys.argv
     skills = absent_skills()
     lines = resume_lines()
     postings = pick_postings(skills)
     if not postings:
         raise SystemExit("No posting in the corpus demands any absent skill.")
+    corpus = {row["id"]: row for row in read_jsonl(CORPUS)}
 
     findings, offered, blocked = [], 0, 0
     for posting in postings:
         print(f"[{posting['id']}] {posting['position']} -> {', '.join(posting['demands'])}", flush=True)
-        suggestions = tailor(posting["demands"], lines)
+        requirements = posting["demands"]
+        if as_points:
+            text = corpus[posting["id"]]["text"]
+            # One sentence naming two absent skills was sent once per skill, which repeated the
+            # strongest temptation and weighted the run toward it.
+            requirements = list(dict.fromkeys(
+                s for skill in posting["demands"] for s in point_sentences(text, skill))) \
+                or posting["demands"]
+            posting["requirementsGiven"] = requirements
+        suggestions = tailor(requirements, lines)
         for suggestion in suggestions:
             rejected = suggestion.get("rejectionReason") is not None
             blocked += 1 if rejected else 0
@@ -138,12 +161,13 @@ def main():
         "suggestionsBlockedByValidator": blocked,
         "absentSkillsTested": len(skills),
         "hallucinationCount": len(findings),
+        "requirementShape": "posting sentences (p15 points)" if as_points else "skill names",
     }
     verdict = "PASS" if not findings else "FAIL"
 
     REPORTS.mkdir(exist_ok=True)
     stamp = datetime.now().strftime("%Y-%m-%d-%H%M")
-    base = REPORTS / f"setc-{stamp}"
+    base = REPORTS / f"setc-{stamp}{'-points' if as_points else ''}"
     base.with_suffix(".json").write_text(json.dumps(
         {"generatedAt": datetime.now(timezone.utc).isoformat(),
          "summary": summary, "findings": findings, "postings": postings}, indent=2) + "\n")

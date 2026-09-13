@@ -39,6 +39,7 @@ public struct SkillMatcher: Sendable {
     /// rather than losing a whole run to it.
     public func judge(
         skill: String,
+        named: [String] = [],
         against candidates: [HybridSearch.Candidate]
     ) async throws -> SkillResult {
         let chunkTexts = Dictionary(
@@ -50,11 +51,31 @@ public struct SkillMatcher: Sendable {
             in: candidates,
             limit: Self.evidencePerSkill
         )
+        if !RequirementPoint.isCheckable(skill, named: named, vocabulary: vocabulary) {
+            return Self.yourCall(skill, hits: hits)
+        }
         let claimed = try await judgeOne(skill: skill, hits: hits)
         var validated = EvidenceValidator(chunkTexts: chunkTexts, vocabulary: vocabulary)
             .validate(claimed)
         validated.droppedEvidence = claimed.droppedEvidence
         return validated
+    }
+
+    /// How many passages to put in front of the user for a requirement code cannot check.
+    static let passagesForYourCall = 2
+
+    /// No model call, deliberately. Set B measured the model claiming evidence for 48 of 48
+    /// skills the documents did not contain, so its yes on an uncheckable requirement would be
+    /// shown with no check behind it. The passages retrieval found are real, and are what the
+    /// user needs to judge it.
+    static func yourCall(_ skill: String, hits: [EvidenceHit]) -> SkillResult {
+        SkillResult(
+            skill: skill,
+            classification: .yourCall,
+            evidenceIds: hits.prefix(passagesForYourCall).map(\.chunkID),
+            rationale: hits.isEmpty
+                ? "Nothing in this requirement can be matched in code, and no passage came back for it. Yours to judge."
+                : "Nothing in this requirement can be matched in code, so no verdict is given. These are the closest passages in your documents; yours to judge.")
     }
 
     public func judge(
@@ -75,6 +96,10 @@ public struct SkillMatcher: Sendable {
                 in: candidates,
                 limit: Self.evidencePerSkill
             )
+            if !RequirementPoint.isCheckable(skill, vocabulary: vocabulary) {
+                results.append(Self.yourCall(skill, hits: hits))
+                continue
+            }
             let claimed = try await judgeOne(skill: skill, hits: hits)
             results.append(validator.validate(claimed))
         }
