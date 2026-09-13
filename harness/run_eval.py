@@ -102,6 +102,30 @@ def predicted_value(extraction, field):
     return extraction.get(field)
 
 
+# Agreed with the labeler, 2026-09-13, and stated in every report. Neither changes a label: both
+# remove disagreements that are about how a value is written rather than what the posting says.
+# "-" was the labeler's way of writing "not stated" in 5 company fields, and country was labeled
+# "US" in 11 postings where the model writes "United States".
+ABSENT_PLACEHOLDERS = {"-", "—", "n/a", "none"}
+COUNTRY_ALIASES = {
+    "us": "united states", "usa": "united states", "u s": "united states", "u s a": "united states",
+    "united states of america": "united states",
+    "uk": "united kingdom", "u k": "united kingdom", "great britain": "united kingdom",
+    "uae": "united arab emirates",
+}
+EQUATING_NOTE = ('Scoring equates a label of "-" with "not stated", and country codes such as '
+                 '"US" with the country\'s name. Labels themselves are unchanged.')
+
+
+def equate(field, value):
+    if isinstance(value, str) and value.strip().lower() in ABSENT_PLACEHOLDERS:
+        return None
+    if field == "country" and isinstance(value, str):
+        key = normalize(value)
+        return COUNTRY_ALIASES.get(key, value)
+    return value
+
+
 def field_matches(field, truth, predicted):
     ftype = FIELD_TYPES[field]
 
@@ -110,6 +134,8 @@ def field_matches(field, truth, predicted):
         # scored as set F1 and reported separately from the exact-match fields.
         return None
 
+    truth = equate(field, truth)
+    predicted = equate(field, predicted)
     truth_absent = truth is None or truth == ""
     pred_absent = predicted is None or predicted == "" or predicted == "unspecified"
     if truth_absent or pred_absent:
@@ -139,6 +165,88 @@ def list_f1(truth, predicted):
     return 2 * precision * recall / (precision + recall)
 
 
+# --- requirement text as the answer key --------------------------------------------------
+#
+# Set A's skill labels are the posting's own requirement bullets, pasted in, rather than skill
+# names. That is a legitimate answer key - the app is meant to read those bullets itself, and a
+# label naming "Python" adds nothing the bullet did not already say - but set F1 cannot use it,
+# because no extracted name ever equals a sentence fragment. These metrics read it as text:
+#
+#   section precision  of what the model filed as required (or preferred), the share found inside
+#                      the text the labeler marked as required (or preferred)
+#   bullet recall      of the labeled bullets, the share that at least one extracted item came from
+#
+# Matching mirrors RequirementGrounding in Swift: stemmed tokens, allowed a few words of slack.
+
+HEADER_WORDS = re.compile(
+    r"^(requirements?|qualifications?|required( qualifications| skills)?|preferred( qualifications)?|"
+    r"nice to haves?|basic qualifications|minimum qualifications|what (you'll|you will|we're looking for|you bring)"
+    r".*|who you are.*|skills|technical skills|the must haves|bonus( points)?)$", re.I)
+SLACK = 4
+
+
+def stem(word):
+    if len(word) > 4:
+        for suffix in ("ing", "ed", "es", "s"):
+            if word.endswith(suffix) and len(word) - len(suffix) >= 3:
+                word = word[: -len(suffix)]
+                if len(word) >= 2 and word[-1] == word[-2] and word[-1] not in "lsz":
+                    word = word[:-1]
+                break
+    if len(word) > 4 and word.endswith("e"):
+        word = word[:-1]
+    return word
+
+
+def tokens(text):
+    return [stem(t) for t in normalize(text).split()] if text else []
+
+
+def occurs(needle_text, haystack_tokens):
+    needle = tokens(needle_text)
+    if not needle or len(needle) > len(haystack_tokens) + SLACK:
+        return False
+    if len(needle) == 1:
+        return needle[0] in haystack_tokens
+    window = len(needle) + SLACK
+    wanted = set(needle)
+    if window >= len(haystack_tokens):
+        return wanted <= set(haystack_tokens)
+    return any(wanted <= set(haystack_tokens[i:i + window])
+               for i in range(len(haystack_tokens) - window + 1))
+
+
+def label_text(entries):
+    # The labeler split the pasted text at commas; joining at commas restores it.
+    return ", ".join(entries or [])
+
+
+def bullets(text):
+    parts = re.split(r"\s*(?:•|\*|\n|(?<!\d)\d{1,2}[.)]\s)\s*", text)
+    return [b.strip(" ,.;:-") for b in parts
+            if b.strip(" ,.;:-") and not HEADER_WORDS.match(normalize(b.strip(" ,.;:-")))]
+
+
+def looks_like_requirement_text(rows):
+    entries = [e for r in rows for k in ("requiredSkills", "preferredSkills")
+               for e in (r["label"]["fields"].get(k) or [])]
+    return bool(entries) and sum(len(e.split()) > 5 for e in entries) / len(entries) > 0.2
+
+
+def section_precision(label_entries, predicted):
+    if not predicted:
+        return None
+    hay = tokens(label_text(label_entries))
+    return sum(occurs(item, hay) for item in predicted) / len(predicted)
+
+
+def bullet_recall(label_entries, predicted):
+    units = bullets(label_text(label_entries))
+    if not units:
+        return None
+    return sum(any(occurs(item, tokens(u)) for item in predicted) for u in units) / len(units)
+
+
 # --- metrics -----------------------------------------------------------------------------
 
 def percentile(values, p):
@@ -155,7 +263,8 @@ def build_report(rows, set_name):
     # They are not the pipeline going wrong, they are a stated limit of the model, and folding
     # them into the failure count would hide how much of a real corpus falls outside it.
     outOfScope = [r for r in rows if not r["result"].get("ok")
-                  and "does not read that language" in (r["result"].get("error") or "")]
+                  and any(phrase in (r["result"].get("error") or "")
+                          for phrase in ("does not read that language", "not one of the model's languages"))]
     failures = [r for r in rows if not r["result"].get("ok") and r not in outOfScope]
 
     per_field = {}
@@ -196,6 +305,29 @@ def build_report(rows, set_name):
         "score": round(statistics.mean(union_scores), 3) if union_scores else None,
         "n": len(union_scores),
     }
+
+    def mean_of(values):
+        values = [v for v in values if v is not None]
+        return (round(statistics.mean(values), 3) if values else None), len(values)
+
+    requirement_text_labels = looks_like_requirement_text(scored)
+    if requirement_text_labels:
+        extraction = lambda r: r["result"]["extraction"]
+        label = lambda r: r["label"]["fields"]
+        for key, name in (("requiredSkills", "required"), ("preferredSkills", "preferred")):
+            score, n = mean_of(section_precision(label(r).get(key), extraction(r).get(key) or [])
+                               for r in scored)
+            per_field[f"{name} section precision"] = {
+                "metric": f"share of extracted {name} items found in the labeled {name} text",
+                "score": score, "n": n}
+        score, n = mean_of(section_precision(union(r, "label"), union(r, "pred")) for r in scored)
+        per_field["any section precision"] = {
+            "metric": "share of extracted items found anywhere in the labeled requirement text",
+            "score": score, "n": n}
+        score, n = mean_of(bullet_recall(union(r, "label"), union(r, "pred")) for r in scored)
+        per_field["bullet recall"] = {
+            "metric": "share of labeled requirement bullets that an extracted item came from",
+            "score": score, "n": n}
 
     # Eligibility, reported on its own and split by the deceptive cases (brief 7.1, 7.2).
     def eligibility_stats(subset):
@@ -273,6 +405,10 @@ def build_report(rows, set_name):
             "guardrailRetriesRecovered": retries,
         },
         "extractionPerField": per_field,
+        "skillLabelNote": ("Skill labels in this set are requirement text, not skill names, so the three "
+                           "set F1 rows cannot be read: no extracted name can equal a sentence fragment. "
+                           "The section precision and bullet recall rows read the same labels as text "
+                           "and are the ones to use.") if requirement_text_labels else None,
         "unscoredFields": {f["key"]: f.get("note", "") for f in UNSCORED_FIELDS},
         "extractedNotLabeled": {k: v for k, v in SCHEMA.get("extractedNotLabeled", {}).items()
                                 if not k.startswith("_")},
@@ -332,6 +468,8 @@ def render_markdown(report):
     lines += ["", "## Extraction accuracy per field", "", "| field | metric | score | n |", "|---|---|---|---|"]
     for field, stats in report["extractionPerField"].items():
         lines.append(f"| {field} | {stats['metric']} | {stats['score']} | {stats['n']} |")
+    if report.get("skillLabelNote"):
+        lines += ["", report["skillLabelNote"]]
     for field, note in report.get("unscoredFields", {}).items():
         lines += ["", f"`{field}` is labeled but not scored. {note}"]
     extracted = report.get("extractedNotLabeled", {})
@@ -341,6 +479,7 @@ def render_markdown(report):
                   "hand label. Listed so their absence from the table above is stated, not silent.", ""]
         lines += [f"- **{k}**: {v}" for k, v in extracted.items()]
 
+    lines += ["", EQUATING_NOTE]
     lines += ["", "If `allSkills` scores well above `requiredSkills`, the model is finding the "
               "right skills but splitting required from preferred wrongly, which changes the fit "
               "tier (brief 6). If both are low, it is missing skills outright.", ""]
