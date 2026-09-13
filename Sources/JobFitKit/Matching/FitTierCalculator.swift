@@ -21,30 +21,12 @@ public enum FitTierCalculator {
         requiredResults: [SkillResult],
         preferredResults: [SkillResult] = []
     ) -> FitAssessment {
-        // Eligibility is a gate, checked before any skill arithmetic (brief 6). A posting that
-        // needs work authorisation the user does not hold is worth nothing however well it fits,
-        // so the skills are not even counted.
-        switch eligibility.outcome {
-        case .filteredOut:
-            return FitAssessment(
-                tier: .filteredOut,
-                reason: eligibility.reason,
-                eligibility: eligibility,
-                requiredResults: requiredResults,
-                preferredResults: preferredResults
-            )
-        case .needsReview:
-            return FitAssessment(
-                tier: .needsReview,
-                reason: "Work eligibility could not be settled, so this needs your eye before anything else. \(eligibility.reason)",
-                eligibility: eligibility,
-                requiredResults: requiredResults,
-                preferredResults: preferredResults
-            )
-        case .pass:
-            break
-        }
-
+        // Eligibility informs; it never gates. Brief 6 made it a gate that skipped the skills
+        // entirely, and the user replaced that on 2026-09-13 after set A measured the reading:
+        // right for 13 of 40 postings, with four Indeed pages read as needing work authorisation
+        // because of "You must create an Indeed account". A gate trusting that would hide good
+        // jobs on a misread. The reading and its quotes travel in `eligibility` and the reason,
+        // and whether to pursue the job stays the user's decision (brief 0.5).
         let gaps = requiredResults.filter { $0.classification == .notEvidenced && !$0.wasDowngraded }
         let unverified = requiredResults.filter(\.wasDowngraded)
         let shortfall = gaps.count + unverified.count

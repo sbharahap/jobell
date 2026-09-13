@@ -235,25 +235,30 @@ struct FitTierTests {
         #expect(three.tier == .notReady)
     }
 
-    /// Brief 6: eligibility is a gate, so a posting the user cannot take is filtered out
-    /// without its skills being counted, however well they match.
-    @Test("work authorisation blocks a posting whose skills all match")
-    func eligibilityOutranksAPerfectMatch() {
+    /// Decided by the user, 2026-09-13, replacing brief 6's gate: eligibility informs and never
+    /// blocks. Measured on set A, the eligibility reading was right for 13 of 40 postings, and
+    /// four Indeed postings were read as needing work authorisation on the strength of "You must
+    /// create an Indeed account". A gate trusting that reading would have hidden good jobs on a
+    /// misread, and whether to pursue a job is the user's call, not the model's.
+    @Test("a work authorisation reading does not stop the skills being assessed")
+    func eligibilityInformsAndDoesNotBlock() {
         let out = FitTierCalculator.assess(
             eligibility: blocked,
             requiredResults: [result("Python", .evidenced), result("SQL", .evidenced)]
         )
-        #expect(out.tier == .filteredOut)
-        // The quote has to reach the user, or they cannot judge the call or override it.
+        #expect(out.tier == .strongFit)
+        // The reading and its quote still reach the user, so they can judge it themselves.
         #expect(out.eligibility.signals.count == 1)
+        #expect(out.reason.contains(blocked.reason))
     }
 
-    @Test("unsettled eligibility goes to review, never silently dropped")
-    func unclearGoesToReview() {
+    @Test("an unsettled eligibility reading does not replace the skill tier either")
+    func unclearDoesNotReplaceTheTier() {
         let out = FitTierCalculator.assess(
             eligibility: unsettled, requiredResults: [result("Python", .evidenced)]
         )
-        #expect(out.tier == .needsReview)
+        #expect(out.tier == .strongFit)
+        #expect(out.reason.contains(unsettled.reason))
     }
 
     /// A failed check counts against the tier, and the reason has to say it was a failed check

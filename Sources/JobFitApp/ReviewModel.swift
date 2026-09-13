@@ -330,6 +330,30 @@ final class ReviewModel {
         _ = extraction
     }
 
+    /// What the posting says about work permits and location, in plain words.
+    ///
+    /// Facts, not a verdict. The user decided on 2026-09-13 that nothing is hidden on the
+    /// strength of this reading, and set A measured why: it was right for 13 of 40 postings. So
+    /// this names what was read and the quotes carry the weight.
+    var eligibilitySummary: String? {
+        guard let extraction, !postingWarnings.contains(where: { $0.contains("work-authorisation wording") }) else {
+            return nil
+        }
+        let place = extraction.regionLabel ?? extraction.country
+        switch extraction.eligibility {
+        case .needsWorkAuthorization:
+            return "Asks for an existing right to work\(place.map { " in \($0)" } ?? " in a named country"), such as citizenship or a work permit."
+        case .regionLocked:
+            return "Hires only from \(place ?? "a named region or country")."
+        case .worldwideWithConstraints:
+            return "Hires beyond one country, with a condition attached, such as visa sponsorship or a timezone."
+        case .openWorldwide:
+            return "Says it hires in any country."
+        case .unclear:
+            return "Does not say whether a work permit is needed or where it can hire from."
+        }
+    }
+
     static func readable(_ date: Date) -> String {
         let formatter = DateFormatter()
         formatter.dateStyle = .medium

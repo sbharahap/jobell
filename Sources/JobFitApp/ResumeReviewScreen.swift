@@ -212,6 +212,31 @@ private struct StartPanel: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
+                if let summary = model.eligibilitySummary, let extraction = model.extraction {
+                    GroupBox {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Work permit and location")
+                                .font(.subheadline.weight(.semibold))
+                            Text(summary)
+                                .fixedSize(horizontal: false, vertical: true)
+                            ForEach(extraction.eligibilitySignals, id: \.self) { quote in
+                                Text("\u{201C}\(quote)\u{201D}")
+                                    .font(.caption).italic()
+                                    .foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            // Said every time, because the reading is wrong often enough that the
+                            // quotes, not the sentence above, are what to go by.
+                            Text("This reading is often wrong, so go by the quoted lines. Nothing is hidden or skipped because of it; whether to apply is your call.")
+                                .font(.caption2)
+                                .foregroundStyle(.tertiary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(4)
+                    }
+                }
+
                 if model.isTracked {
                     Divider()
                     Text("Remind me to apply")
