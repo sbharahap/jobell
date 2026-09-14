@@ -40,7 +40,10 @@ killall chronod 2>/dev/null || true
 echo
 echo "registered bundles:"
 "$LSR" -dump 2>/dev/null | grep -o '/[^ ]*JobFit[^ ]*\.app' | sort -u | sed 's/^/  /'
-COUNT=$("$LSR" -dump 2>/dev/null | grep -o '/[^ ]*JobFit\.app' | sort -u | wc -l | tr -d ' ')
+# iPhone builds share the bundle id on purpose (one app on two platforms) but cannot run on the
+# Mac, so they cannot be where the Mac widget resolves to. Counting them made every install after
+# the first simulator build end in a false warning.
+COUNT=$("$LSR" -dump 2>/dev/null | grep -o '/[^ ]*JobFit\.app' | grep -v -e '-iphonesimulator/' -e '-iphoneos/' | sort -u | wc -l | tr -d ' ')
 if [ "$COUNT" != "1" ]; then
   echo
   echo "WARNING: $COUNT copies of JobFit.app are registered. Two registrations of one bundle id"
