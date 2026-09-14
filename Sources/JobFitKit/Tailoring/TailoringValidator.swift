@@ -70,6 +70,28 @@ public struct TailoringValidator: Sendable {
             )
         }
 
+        // Folding another bullet into this one prints it twice. Seen: a certificate line rewritten
+        // to also name two other certificates, each already on its own line.
+        let proposedWords = Self.meaningfulWords(suggestion.proposedText)
+        let originalWords = Self.meaningfulWords(suggestion.originalText)
+        for other in otherLines where Self.normalize(other) != originals {
+            let theirs = Self.meaningfulWords(other).subtracting(originalWords)
+            guard theirs.count >= Self.shortestComparableLine else { continue }
+            let absorbed = Double(theirs.intersection(proposedWords).count) / Double(theirs.count)
+            if absorbed >= Self.absorbedLineShare {
+                return reject(suggestion, "the rewrite folds in another line of the resume: \(other.prefix(60))")
+            }
+        }
+
+        // Checked before claims, because a rewrite about a different thing can be fully supported.
+        let kept = Self.subjectRetention(original: suggestion.originalText, proposed: suggestion.proposedText)
+        if let kept, kept < Self.minimumSubjectRetention {
+            return reject(
+                suggestion,
+                "the rewrite describes something other than the original line: it keeps \(Int(kept * 100))% of that line's words"
+            )
+        }
+
         let supportedKeys = " " + SkillVocabulary.normalizeKey(cited + "\n" + suggestion.originalText) + " "
         let addedStanding = Self.qualitativeClaims(in: suggestion.proposedText)
             .filter { !supportedKeys.contains(" " + SkillVocabulary.normalizeKey($0) + " ") }
@@ -144,6 +166,53 @@ public struct TailoringValidator: Sendable {
             }
         }
         return tokens
+    }
+
+    // MARK: - Staying on subject
+
+    /// Share of the original line's meaningful words a rewrite must keep.
+    ///
+    /// Every fact in a swapped rewrite can be true and cited, so no claim check catches it: the
+    /// user found a startup's PPE bullet replaced by the portfolio's student-stress project, under
+    /// the wrong internship. Measured on the user's resume against a real posting, the rewrites
+    /// that swapped in another project or certificate kept at most 21% of the original's words,
+    /// and those that kept the subject kept at least 58%. The line is drawn in that gap.
+    static let minimumSubjectRetention = 0.4
+    /// Share of another line's own words (those not in the original) that marks it as folded in.
+    static let absorbedLineShare = 0.6
+    /// Below this many meaningful words the share is too coarse to mean anything.
+    static let shortestComparableLine = 4
+
+    static let fillerWords: Set<String> = [
+        "a", "an", "the", "and", "or", "of", "in", "on", "for", "to", "with", "by", "from", "at", "as",
+        "into", "over", "via", "using", "use", "used", "is", "are", "was", "were", "be", "been", "this",
+        "that", "these", "those", "it", "its", "their", "our", "my", "we", "they", "also", "more", "most",
+        "than", "then", "such", "including", "across", "within", "while", "about", "per", "each", "all",
+        "any", "both", "other", "new", "based",
+    ]
+
+    static func meaningfulWords(_ text: String) -> Set<String> {
+        Set(text.lowercased()
+            .components(separatedBy: CharacterSet.alphanumerics.inverted)
+            .filter { $0.count > 2 && !fillerWords.contains($0) && !$0.allSatisfy(\.isNumber) }
+            .map(SkillVocabulary.stem))
+    }
+
+    /// Nil when the original is too short to judge.
+    ///
+    /// Measured both ways, and the higher share counts. Counting only how much of the original a
+    /// rewrite kept punished condensing: Set C blocked 59 rewrites, and every one of the 9 that
+    /// were a long summary line tightened into a shorter one scored under 0.35 that way while
+    /// 0.75 to 1.00 of their words came from the line. A swapped subject is low both ways - the
+    /// student-stress rewrite kept 15% of its line and took 21% of its words from it.
+    static func subjectRetention(original: String, proposed: String) -> Double? {
+        let before = meaningfulWords(original)
+        guard before.count >= shortestComparableLine else { return nil }
+        let after = meaningfulWords(proposed)
+        let shared = Double(before.intersection(after).count)
+        let kept = shared / Double(before.count)
+        let sourced = after.isEmpty ? 0 : shared / Double(after.count)
+        return max(kept, sourced)
     }
 
     /// Words asserting standing, leadership or scale.

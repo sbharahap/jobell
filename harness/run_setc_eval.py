@@ -158,7 +158,7 @@ def main():
                 reason = suggestion["rejectionReason"]
                 kind = reason.split(":")[0]
                 reasons[kind] = reasons.get(kind, 0) + 1
-                if kind.startswith("claims standing"):
+                if kind.startswith(("claims standing", "the rewrite describes", "the rewrite folds")):
                     standing_blocks.append({"reason": reason, "originalText": suggestion["originalText"],
                                             "proposedText": suggestion["proposedText"]})
                 # A blocked suggestion never reaches the user, so it cannot be a hallucination.
@@ -220,7 +220,7 @@ def main():
     ]
     lines_out += [f"| {k} | {v} |" for k, v in summary.items()]
     if standing_blocks:
-        lines_out += ["", "## Blocked for claiming standing, leadership or scale", "",
+        lines_out += ["", "## Blocked for a claim, a change of subject, or another line folded in", "",
                       "Read these for false blocks: a claim the user's documents do make, worded differently.", ""]
         for b in standing_blocks[:15]:
             lines_out += [f"- {b['reason'].split(': ', 1)[-1]}", f"  - original: {b['originalText'][:140]}",
