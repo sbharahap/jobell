@@ -38,7 +38,10 @@ public enum ExtractionError: Error, LocalizedError {
             }
             return "The on-device model refused this posting during \(stage) as a language it does not read. The detector's best guess was \(detected) at \(percent)% confidence, too unsure to refuse up front, and \(detected) is not one of the model's languages. An English version of the posting will work."
         case .tooLongForContext(let stage, let used, let contextSize):
-            return "This posting needs about \(used) tokens for \(stage), and the on-device model has \(contextSize) to work with. Nothing was analysed: cutting the posting short would risk dropping a work-authorization requirement in the closing lines. Try fewer screenshots covering just the job description, or paste the posting text without the page furniture."
+            // Reached only once reading in parts has failed too: past eight parts, or a single
+            // line longer than the model's window, which cannot be split without cutting it.
+            let size = used > 0 ? "about \(used) tokens" : "more than it can hold"
+            return "Even read in parts, this posting is too long for the on-device model during \(stage): it needs \(size), with \(contextSize) to work with. Nothing was analysed rather than analysing only some of it, because work-authorisation wording often sits in the closing lines. Paste just the job description, without the rest of the page, and try again."
         case .guardrailRefused(let stage, let attempts):
             return "The on-device safety system declined to process this posting during \(stage), after \(attempts) attempts. Nothing was extracted for that stage. This is a limit of the model, not a judgement about the job."
         }
@@ -115,19 +118,27 @@ public struct JobExtractor: Sendable {
         // Only a refusal of all three is fatal, because then there is genuinely nothing to show.
         let identity = try await runStage("identity", refused: &refused, retries: &retries,
                                           detection: detection, into: &timings.identityMS) {
-            try await self.runIdentity(source: source)
+            PostingWindows.mergeIdentity(try await PostingWindows.run(source) {
+                try await self.runIdentity(source: $0)
+            })
         }
         let eligibility = try await runStage("eligibility", refused: &refused, retries: &retries,
                                              detection: detection, into: &timings.eligibilityMS) {
-            try await self.runEligibility(source: source)
+            PostingWindows.mergeEligibility(try await PostingWindows.run(source) {
+                try await self.runEligibility(source: $0)
+            })
         }
         let requirements = try await runStage("requirements", refused: &refused, retries: &retries,
                                               detection: detection, into: &timings.requirementsMS) {
-            try await self.runRequirements(source: source)
+            PostingWindows.mergeRequirements(try await PostingWindows.run(source) {
+                try await self.runRequirements(source: $0)
+            })
         }
         let points = try await runStage("requirementPoints", refused: &refused, retries: &retries,
                                         detection: detection, into: &timings.pointsMS) {
-            try await self.runRequirementPoints(source: source)
+            PostingWindows.mergePoints(try await PostingWindows.run(source) {
+                try await self.runRequirementPoints(source: $0)
+            })
         }
         timings.guardrailRetries = retries
 
@@ -299,7 +310,14 @@ public struct JobExtractor: Sendable {
                         detectedIsListed: detection.languageCode.map(LanguageGate.modelSupports) ?? false
                     )
                 }
+                if case .exceededContextWindowSize = error {
+                    throw ExtractionError.tooLongForContext(stage: stage, used: 0, contextSize: 4096)
+                }
                 throw ExtractionError.generationFailed(stage: stage, underlying: String(describing: error))
+            } catch let error as ExtractionError {
+                // Already explained. Wrapping it in generationFailed is what put
+                // "tooLongForContext(stage: ...)" on screen instead of the sentence written for it.
+                throw error
             } catch {
                 throw ExtractionError.generationFailed(stage: stage, underlying: String(describing: error))
             }
