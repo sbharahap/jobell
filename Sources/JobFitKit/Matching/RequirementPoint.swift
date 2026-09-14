@@ -17,6 +17,13 @@ public struct RequirementPoint: Sendable, Hashable {
     /// vocabulary has evidence terms for.
     public let isCheckable: Bool
 
+    public init(text: String, named: [String], isPreferred: Bool, isCheckable: Bool) {
+        self.text = text
+        self.named = named
+        self.isPreferred = isPreferred
+        self.isCheckable = isCheckable
+    }
+
     public static func link(
         _ points: [String],
         names: [String],

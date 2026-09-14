@@ -235,7 +235,10 @@ private struct StartPanel: View {
                                 .font(.subheadline.weight(.semibold))
                             Text(summary)
                                 .fixedSize(horizontal: false, vertical: true)
-                            ForEach(extraction.eligibilitySignals, id: \.self) { quote in
+                            // No quotes under an unclear reading: they support nothing. Seen on a
+                            // whole RemoteOK page, where "Log in" and "$10k - $20k" were listed as
+                            // work-permit evidence under "Does not say whether a work permit is needed".
+                            ForEach(extraction.eligibility == .unclear ? [] : extraction.eligibilitySignals, id: \.self) { quote in
                                 Text("\u{201C}\(quote)\u{201D}")
                                     .font(.caption).italic()
                                     .foregroundStyle(.secondary)
@@ -448,11 +451,12 @@ private struct WorkingPanel: View {
     }
 }
 
-/// Each requirement point with what checking it against the documents produced (option A).
+/// Which of the posting's requirements the documents already prove (option A).
 ///
-/// Three outcomes are worded apart on purpose. "Not shown in your documents" is about the user;
-/// "could not be verified" is about the check; "yours to judge" is about what code can check at
-/// all. Collapsing any two of them would tell the user something the system does not know.
+/// The first version listed every name and every point as its own card with two passages each:
+/// 48 cards for one RemoteOK posting, and the user could not tell what the section was for. This
+/// leads with one sentence of purpose and a count, gives one card per requirement point with the
+/// names inside it as small marks, and keeps passages folded until asked for.
 private struct PointChecksView: View {
     @Bindable var model: ReviewModel
 
@@ -468,7 +472,7 @@ private struct PointChecksView: View {
                 }
                 .disabled(model.pointProgress?.hasPrefix("Checking") == true)
             }
-            Text("Points naming a technology are checked in code against your documents. Points naming nothing code can match are shown with the closest passages and left to you; they are never counted as missing.")
+            Text("Before you tailor: which of this posting's requirements your documents already prove, and which they do not. Nothing here changes your resume.")
                 .font(.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
@@ -476,59 +480,103 @@ private struct PointChecksView: View {
                 Text(progress).font(.caption).foregroundStyle(.secondary)
             }
 
-            ForEach(model.pointChecks) { check in
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        if check.point.isPreferred {
-                            Text("Preferred").font(.caption2)
-                                .padding(.horizontal, 5).padding(.vertical, 1)
-                                .background(.quaternary, in: .capsule)
-                        }
-                        Text(check.point.text)
-                            .font(.callout.weight(.medium))
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    ForEach(check.results, id: \.skill) { result in
-                        ResultRow(result: result, passages: model.passages,
-                                  showsSubject: !check.point.named.isEmpty)
-                    }
+            if !model.pointChecks.isEmpty {
+                Text(summary)
+                    .font(.callout.weight(.medium))
+                    .fixedSize(horizontal: false, vertical: true)
+                ForEach(model.pointChecks.filter { !$0.point.isPreferred }) { PointCard(check: $0, passages: model.passages) }
+                let preferred = model.pointChecks.filter(\.point.isPreferred)
+                if !preferred.isEmpty {
+                    Text("Preferred").font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 4)
+                    ForEach(preferred) { PointCard(check: $0, passages: model.passages) }
                 }
-                .padding(8)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(.quinary, in: .rect(cornerRadius: 6))
             }
         }
     }
+
+    private var summary: String {
+        let outcomes = model.pointChecks.map(PointCard.outcome)
+        let count = { (o: PointCard.Outcome) in outcomes.filter { $0 == o }.count }
+        var parts = ["\(count(.shown)) shown in your documents"]
+        if count(.partly) > 0 { parts.append("\(count(.partly)) partly shown") }
+        parts.append("\(count(.notShown)) not shown")
+        if count(.yours) > 0 { parts.append("\(count(.yours)) yours to judge") }
+        return "\(model.pointChecks.count) requirements: " + parts.joined(separator: ", ") + "."
+    }
 }
 
-private struct ResultRow: View {
-    let result: SkillResult
+private struct PointCard: View {
+    let check: ReviewModel.PointCheck
     let passages: [String: String]
-    let showsSubject: Bool
 
-    private var label: (String, Color) {
-        switch result.classification {
-        case .evidenced: ("Shown in your documents", .green)
-        case .notEvidenced where result.wasDowngraded: ("Claimed, but could not be verified", .orange)
-        case .notEvidenced: ("Not shown in your documents", .secondary)
-        case .yourCall: ("Yours to judge", .blue)
+    enum Outcome { case shown, partly, notShown, yours }
+
+    static func outcome(_ check: ReviewModel.PointCheck) -> Outcome {
+        let results = check.results
+        if results.contains(where: { $0.classification == .yourCall }) { return .yours }
+        let shown = results.filter { $0.classification == .evidenced }.count
+        if shown == results.count { return .shown }
+        return shown == 0 ? .notShown : .partly
+    }
+
+    private var badge: (String, Color) {
+        switch Self.outcome(check) {
+        case .shown: ("Shown", .green)
+        case .partly: ("Partly shown", .yellow)
+        case .notShown: ("Not shown", .secondary)
+        case .yours: ("Yours to judge", .blue)
         }
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            HStack(spacing: 6) {
-                if showsSubject { Text(result.skill).font(.caption.weight(.semibold)) }
-                Text(label.0).font(.caption).foregroundStyle(label.1)
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(check.point.text)
+                    .font(.callout)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 8)
+                Text(badge.0).font(.caption.weight(.semibold)).foregroundStyle(badge.1)
             }
-            ForEach(result.evidenceIds.prefix(2), id: \.self) { id in
-                if let text = passages[id] {
-                    Text("\u{201C}\(text.prefix(220))\(text.count > 220 ? "…" : "")\u{201D}")
-                        .font(.caption2).italic()
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+            if !check.point.named.isEmpty {
+                HStack(spacing: 10) {
+                    ForEach(check.results, id: \.skill) { result in
+                        Label(result.skill, systemImage: mark(result).0)
+                            .font(.caption2)
+                            .foregroundStyle(mark(result).1)
+                            .help(mark(result).2)
+                    }
                 }
             }
+            let quoted = check.results.flatMap(\.evidenceIds).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+            if !quoted.isEmpty {
+                DisclosureGroup("Passages") {
+                    VStack(alignment: .leading, spacing: 4) {
+                        ForEach(quoted.prefix(3), id: \.self) { id in
+                            if let text = passages[id] {
+                                Text("\u{201C}\(text.prefix(220))\(text.count > 220 ? "…" : "")\u{201D}")
+                                    .font(.caption2).italic().foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                    }
+                }
+                .font(.caption2)
+            }
+        }
+        .padding(8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.quinary, in: .rect(cornerRadius: 6))
+    }
+
+    /// "Not confirmed" rather than "Claimed, but could not be verified", which read as though the
+    /// user had claimed it. The model suggested it; no passage proved it.
+    private func mark(_ result: SkillResult) -> (String, Color, String) {
+        switch result.classification {
+        case .evidenced: ("checkmark", .green, "Shown in your documents")
+        case .notEvidenced where result.wasDowngraded:
+            ("questionmark", .orange, "Not confirmed: the model thought so, but no passage in your documents proves it")
+        case .notEvidenced: ("xmark", .secondary, "Not shown in your documents")
+        case .yourCall: ("person", .blue, "Yours to judge")
         }
     }
 }

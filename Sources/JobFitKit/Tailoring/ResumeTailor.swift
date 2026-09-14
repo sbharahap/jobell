@@ -77,6 +77,8 @@ public struct ResumeTailor: Sendable {
         }
         let elapsed = start.duration(to: .now)
 
+        suggestions = Self.rejectRepeats(suggestions)
+
         // A rejected suggestion is not offered at all. Showing a blocked rewrite invites the
         // user to accept it, which is exactly what the validator exists to prevent.
         let offered = suggestions.filter { $0.rejectionReason == nil }
@@ -86,6 +88,32 @@ public struct ResumeTailor: Sendable {
             elapsedMS: Int(elapsed.components.seconds * 1000
                 + elapsed.components.attoseconds / 1_000_000_000_000_000)
         )
+    }
+
+    /// Rejects a suggestion whose rewrite repeats an earlier one's, word for word.
+    ///
+    /// Measured in the app: two different resume lines both came back as "Developed a machine
+    /// learning model with multiple hyperparameter variations to achieve optimal accuracy in
+    /// classifying student stress levels." The validator compares a rewrite with the resume's
+    /// other lines, not with other rewrites, so both passed; accepting both would print the
+    /// sentence twice. The first is kept, since it is the one the user reads first.
+    static func rejectRepeats(_ suggestions: [Suggestion]) -> [Suggestion] {
+        var seen = Set<String>()
+        return suggestions.map { suggestion in
+            guard suggestion.rejectionReason == nil else { return suggestion }
+            let key = suggestion.proposedText.lowercased()
+                .components(separatedBy: CharacterSet.alphanumerics.inverted)
+                .filter { !$0.isEmpty }.joined(separator: " ")
+            guard seen.insert(key).inserted else {
+                return Suggestion(
+                    id: suggestion.id, anchorRange: suggestion.anchorRange,
+                    originalText: suggestion.originalText, proposedText: suggestion.proposedText,
+                    finalText: suggestion.originalText, reason: suggestion.reason,
+                    evidenceIds: suggestion.evidenceIds, status: .rejected,
+                    rejectionReason: "the rewrite repeats another suggestion")
+            }
+            return suggestion
+        }
     }
 
     /// Exposed so the eval harness can see what the validator threw out, which is the
@@ -120,7 +148,8 @@ public struct ResumeTailor: Sendable {
                 evidenceIds: draft.evidenceIds
             )))
         }
-        return out
+        // The harness measures what the app offers, so it sees repeats rejected the same way.
+        return Self.rejectRepeats(out)
     }
 
     private func propose(

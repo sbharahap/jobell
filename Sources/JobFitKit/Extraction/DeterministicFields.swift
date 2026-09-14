@@ -30,6 +30,45 @@ public enum DeterministicExtractor {
         )
     }
 
+    // MARK: - Closed notice
+
+    /// Statements a page makes about this posting being closed. Each names the posting and says
+    /// it is closed or filled, so "work closely with a closed-loop team" and "positions filled
+    /// quickly, so apply early" do not count.
+    static let closedPatterns = [
+        #"\b(this|the)\s+(job|position|role|vacancy|opening|posting|job\s+post(ing)?)\s+(is|has\s+been)\s+(now\s+)?(closed|filled|expired|no\s+longer\s+available)"#,
+        #"\bno\s+longer\s+accepting\s+applications\b"#,
+        #"\bapplications?\s+(are|is|have\s+been)\s+(now\s+)?closed\b"#,
+        #"\bplease\s+do\s+not\s+apply\b"#,
+    ]
+
+    /// The sentence in which the page says the posting is closed, quoted as written, or nil.
+    ///
+    /// Found on a RemoteOK page the user analysed and tailored a resume for: "This job post is
+    /// closed and the position is probably filled. Please do not apply." Nothing in the app said
+    /// so. Returned as the page's own words so the user sees what the site stated, not a summary.
+    public static func closedNotice(in text: String) -> String? {
+        var sentences: [String] = []
+        for line in text.split(whereSeparator: \.isNewline) {
+            var current = ""
+            for character in line {
+                current.append(character)
+                if ".!?".contains(character) {
+                    sentences.append(current.trimmingCharacters(in: .whitespaces))
+                    current = ""
+                }
+            }
+            if !current.trimmingCharacters(in: .whitespaces).isEmpty {
+                sentences.append(current.trimmingCharacters(in: .whitespaces))
+            }
+        }
+        return sentences.first { sentence in
+            closedPatterns.contains {
+                sentence.range(of: $0, options: [.regularExpression, .caseInsensitive]) != nil
+            }
+        }
+    }
+
     // MARK: - Salary
 
     /// Matches "$120,000 - $160,000", "120k-160k USD", "IDR 15.000.000 - 20.000.000".

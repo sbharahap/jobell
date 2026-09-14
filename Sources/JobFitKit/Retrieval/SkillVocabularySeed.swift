@@ -27,7 +27,12 @@ extension SkillVocabulary {
                          "transformer", "BERT", "fine-tuning", "U2-Net", "EfficientNet"],
               related: ["training", "model", "layers", "epochs", "quantized"]),
         Entry(canonical: "Computer Vision",
-              aliases: ["CV", "vision", "image processing", "modern computer vision"],
+              // Not "vision" or "CV" on their own. "Vision insurance" in a benefits list was
+              // reported as shown in the user's documents with a YOLO project as the proof, and in a
+              // posting "CV" asks for a curriculum vitae far more often than for computer vision.
+              aliases: ["image processing", "modern computer vision", "machine vision",
+                        "vision models", "vision foundation models", "vision transformer",
+                        "vision language models"],
               narrower: ["object detection", "segmentation", "YOLO", "YOLOv8", "YOLOv11",
                          "YOLOv26", "OpenCV", "SAM", "FastSAM", "U2-Net", "DINO",
                          "mAP", "IoU", "Dice", "bounding box", "colony counting"],

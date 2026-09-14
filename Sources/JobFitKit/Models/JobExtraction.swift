@@ -40,6 +40,10 @@ public struct JobExtraction: Codable, Sendable {
     /// posting being read badly, and the user is the one who can tell which (brief 0.1).
     public var droppedRequirements: [String] = []
 
+    /// The page's own sentence saying this posting is closed, when it says so. Not a judgement:
+    /// the app does not guess at closure from dates or silence, only quotes a page that states it.
+    public var closedNotice: String? = nil
+
     public var confidenceByField: [String: Confidence]
 
     /// The deterministic work-rights decision layered on top of the model's classification.

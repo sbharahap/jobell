@@ -370,11 +370,26 @@ public struct JobExtractor: Sendable {
 
         // Checked against the posting, not trusted. The model answered "Go" and "Kubernetes" for
         // a page that never says Kubernetes, and every other check passed them through.
-        let required = RequirementGrounding.keep(requirements?.requiredSkills ?? [], in: source)
-        let preferred = RequirementGrounding.keep(requirements?.preferredSkills ?? [], in: source)
+        var required = RequirementGrounding.keep(requirements?.requiredSkills ?? [], in: source)
+        var preferred = RequirementGrounding.keep(requirements?.preferredSkills ?? [], in: source)
+        // Same rule as the points below: nothing is preferred unless the posting says so.
+        if !Self.statesPreference(source), !preferred.kept.isEmpty {
+            required = RequirementGrounding.Result(kept: required.kept + preferred.kept, dropped: required.dropped)
+            preferred = RequirementGrounding.Result(kept: [], dropped: preferred.dropped)
+        }
         let duties = RequirementGrounding.keep(requirements?.responsibilities ?? [], in: source)
-        let requiredPointsKept = RequirementGrounding.keep(points?.requiredPoints ?? [], in: source)
-        let preferredPointsKept = RequirementGrounding.keep(points?.preferredPoints ?? [], in: source)
+        var requiredPointsKept = RequirementGrounding.keep(points?.requiredPoints ?? [], in: source)
+        var preferredPointsKept = RequirementGrounding.keep(points?.preferredPoints ?? [], in: source)
+        // "Preferred" is a claim about the posting, and it needs the posting to say it. Set A: in
+        // 5 of 14 postings with no preferred section the model filed points as preferred anyway,
+        // and the fit tier counts required points only. One way only: a posting that does state a
+        // preference keeps the model's split, since this cannot tell which points it covers.
+        if !Self.statesPreference(source), !preferredPointsKept.kept.isEmpty {
+            requiredPointsKept = RequirementGrounding.Result(
+                kept: requiredPointsKept.kept + preferredPointsKept.kept,
+                dropped: requiredPointsKept.dropped)
+            preferredPointsKept = RequirementGrounding.Result(kept: [], dropped: preferredPointsKept.dropped)
+        }
         let dropped = required.dropped + preferred.dropped + duties.dropped
             + requiredPointsKept.dropped + preferredPointsKept.dropped
 
@@ -489,10 +504,23 @@ public struct JobExtractor: Sendable {
             preferredPoints: preferredPointsKept.kept,
             applyURL: deterministic.applyURL,
             droppedRequirements: dropped,
+            closedNotice: DeterministicExtractor.closedNotice(in: source),
             confidenceByField: confidence,
             eligibilityDecision: decision,
             eligibilityDowngrade: downgrade
         )
+    }
+
+    static let preferenceMarkers = [
+        #"\bpreferred\b"#, #"\bnice[\s-]to[\s-]haves?\b"#, #"\bgood[\s-]to[\s-]have\b"#,
+        #"\bbonus\b"#, #"\b(is\s+)?an?\s+plus\b"#, #"\bdesirable\b"#, #"\badvantage(ous)?\b"#,
+        #"\bideally\b"#, #"\boptional\b"#, #"\bnot\s+required\b"#,
+    ]
+
+    static func statesPreference(_ source: String) -> Bool {
+        preferenceMarkers.contains {
+            source.range(of: $0, options: [.regularExpression, .caseInsensitive]) != nil
+        }
     }
 
     private func listConfidence(_ values: [String], in source: String) -> Confidence {

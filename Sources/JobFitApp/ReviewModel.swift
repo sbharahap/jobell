@@ -317,6 +317,11 @@ final class ReviewModel {
 
     private static func warnings(of result: JobExtractor.Result) -> [String] {
         var warnings: [String] = []
+        // First, because it decides whether the rest is worth reading. Seen on a RemoteOK page
+        // the app analysed and tailored a resume for, while it said "Please do not apply."
+        if let closed = result.extraction.closedNotice {
+            warnings.append("The page says this posting is closed: \u{201C}\(closed)\u{201D} Check the listing before spending time on it.")
+        }
         if result.refusedStages.contains("eligibility") {
             warnings.append("The work-authorisation wording in this posting was never read: the on-device safety system refused that stage. Nothing was assumed in its place, so read the posting's own words on visas and location before you apply.")
         }
@@ -343,11 +348,15 @@ final class ReviewModel {
         let names = extraction.requiredSkills + extraction.preferredSkills
         var points = RequirementPoint.link(extraction.requiredPoints, names: names, preferred: false)
             + RequirementPoint.link(extraction.preferredPoints, names: names, preferred: true)
-        // Names that sit in no point still came from the posting; checked on their own so they
-        // are not lost when the points stage phrased a bullet without them.
+        // Names that sit in no point still came from the posting, and are checked. They share one
+        // card: given a card each, a duty such as "Develop solutions using RAG, MCP, Memory" put
+        // "Memory" on screen as though it were a requirement of its own.
         let covered = Set(points.flatMap(\.named))
-        points += RequirementPoint.link(
-            names.filter { !covered.contains($0) }, names: names, preferred: false)
+        let leftover = names.filter { !covered.contains($0) }
+        if !leftover.isEmpty {
+            points.append(RequirementPoint(
+                text: "Also named in the posting", named: leftover, isPreferred: false, isCheckable: true))
+        }
 
         pointChecks = []
         log.info("points: checking \(points.count, privacy: .public)")
