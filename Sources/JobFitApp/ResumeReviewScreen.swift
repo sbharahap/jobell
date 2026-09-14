@@ -121,6 +121,22 @@ private struct StartPanel: View {
                         Text(message).font(.caption).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
+                    if !model.indexedDocuments.isEmpty {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("In your documents now")
+                                .font(.caption.weight(.semibold))
+                            ForEach(model.indexedDocuments) { document in
+                                HStack(spacing: 6) {
+                                    Image(systemName: "doc.text").foregroundStyle(.secondary)
+                                    Text(document.filename).lineLimit(1).truncationMode(.middle)
+                                    Text("\(document.kind), \(document.passages) passages")
+                                        .foregroundStyle(.secondary)
+                                }
+                                .font(.caption)
+                            }
+                        }
+                        .padding(.top, 2)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(6)

@@ -89,6 +89,18 @@ final class ReviewModel {
     /// a generic caveat on trust.
     var sourceSummary: String?
     var indexedChunks = 0
+    /// What is actually in the knowledge base, one row per document.
+    ///
+    /// The screen used to report only the batch just added - "Indexed 1 document. 73 passages
+    /// available." - so after adding a resume, a portfolio indexed a minute earlier was nowhere
+    /// on screen, and the user concluded it had failed. Its 57 passages were in the store.
+    struct IndexedDocument: Identifiable {
+        let id: String
+        let filename: String
+        let kind: String
+        let passages: Int
+    }
+    var indexedDocuments: [IndexedDocument] = []
     var indexMessage: String?
 
     /// How the finished document will be produced, decided when the resume is loaded so the
@@ -199,6 +211,7 @@ final class ReviewModel {
             let report = try await KnowledgeIndexer(store: store, embedder: embedder)
                 .ingest(files: selection)
             indexedChunks = try store.chunks().count
+            refreshIndexCount()
             // The skipped files are listed in both cases. When nothing was read they are the
             // whole answer, and an earlier version replaced them with a generic sentence exactly then.
             var message = report.documents == 0
@@ -230,6 +243,10 @@ final class ReviewModel {
             indexMessage = "Brought \(moved) passages over from your earlier index."
         }
         indexedChunks = (try? store.chunks().count) ?? 0
+        indexedDocuments = ((try? store.documents()) ?? [])
+            .sorted { $0.addedAt < $1.addedAt }
+            .map { IndexedDocument(id: $0.id, filename: $0.filename, kind: $0.kind.rawValue,
+                                   passages: $0.chunks.count) }
     }
 
     /// Reads the posting, then fills the requirements box from what it found.
