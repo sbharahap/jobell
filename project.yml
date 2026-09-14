@@ -6,6 +6,7 @@ options:
   bundleIdPrefix: com.sbharahap
   deploymentTarget:
     macOS: "26.0"
+    iOS: "26.0"
   createIntermediateGroups: true
 
 targets:
@@ -20,7 +21,10 @@ targets:
   # and Xcode could then build the app but never run it.
   JobFitKit:
     type: framework
-    platform: macOS
+    # One framework for both apps, so the validators the Mac is measured against are the ones
+    # the iPhone runs (brief 18: one code base).
+    platform: auto
+    supportedDestinations: [macOS, iOS]
     sources:
       - path: Sources/JobFitKit
     settings:
@@ -64,6 +68,7 @@ targets:
     platform: macOS
     sources:
       - path: Sources/JobFitApp
+      - path: Sources/JobFitShared
     dependencies:
       - target: JobFitKit
         embed: true
@@ -115,3 +120,73 @@ targets:
         # reach. The team prefix is part of the identifier (brief 17).
         com.apple.security.application-groups:
           - 2R786KVV88.group.com.sbharahap.JobFit
+
+  # The iPhone widget: the same source and the same intent as the Mac's, in an iOS bundle.
+  JobFitWidgetiOS:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Sources/JobFitWidget
+        excludes:
+          - Info.plist
+          - JobFitWidget.entitlements
+    dependencies:
+      - target: JobFitKit
+    settings:
+      base:
+        PRODUCT_NAME: JobFitWidget
+        PRODUCT_BUNDLE_IDENTIFIER: com.sbharahap.JobFit.Widget
+        MARKETING_VERSION: "0.1"
+        CURRENT_PROJECT_VERSION: "1"
+        GENERATE_INFOPLIST_FILE: NO
+        INFOPLIST_FILE: Sources/JobFitWidget/Info.plist
+        SWIFT_VERSION: "6.0"
+        DEVELOPMENT_TEAM: 2R786KVV88
+        CODE_SIGN_STYLE: Automatic
+        TARGETED_DEVICE_FAMILY: "1"
+    entitlements:
+      path: Sources/JobFitiOS/JobFitWidgetiOS.entitlements
+      properties:
+        # iOS requires the "group." prefix; see KnowledgeStore.appGroupIdentifier.
+        com.apple.security.application-groups:
+          - group.com.sbharahap.JobFit
+
+  # The iPhone app (brief 18). Same bundle identifier as the Mac app, which Apple treats as one
+  # app on two platforms - the shape iCloud sync will want.
+  JobFitiOS:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources/JobFitiOS
+        excludes:
+          - "*.entitlements"
+      - path: Sources/JobFitShared
+    dependencies:
+      - target: JobFitKit
+        embed: true
+      - target: JobFitWidgetiOS
+    settings:
+      base:
+        PRODUCT_NAME: JobFit
+        PRODUCT_BUNDLE_IDENTIFIER: com.sbharahap.JobFit
+        MARKETING_VERSION: "0.1"
+        CURRENT_PROJECT_VERSION: "1"
+        SWIFT_VERSION: "6.0"
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: 2R786KVV88
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: JobFit
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_NSRemindersFullAccessUsageDescription: >-
+          JobFit adds a reminder before a job's closing date, and only when you ask for one.
+          It never reads your existing reminders.
+    scheme:
+      testTargets: []
+      configVariants: []
+    entitlements:
+      path: Sources/JobFitiOS/JobFitiOS.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.sbharahap.JobFit

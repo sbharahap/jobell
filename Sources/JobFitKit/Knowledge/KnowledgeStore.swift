@@ -94,7 +94,15 @@ public final class KnowledgeStore {
 
     /// Shared between the app and the widget. The team prefix is part of the identifier on
     /// Apple platforms, so this only resolves inside a signed app.
+    /// iOS requires an app group to begin with "group."; macOS accepts the team-prefixed form this
+    /// app first shipped with, and changing it there would strand the store already in it. Each
+    /// device keeps its own store either way; iCloud sync, when the user turns it on, is what
+    /// joins them (brief 18).
+    #if os(macOS)
     public nonisolated static let appGroupIdentifier = "2R786KVV88.group.com.sbharahap.JobFit"
+    #else
+    public nonisolated static let appGroupIdentifier = "group.com.sbharahap.JobFit"
+    #endif
 
     /// Postings the user has not applied to yet, soonest deadline first, then the ones with no
     /// deadline. This is exactly the widget's list (brief 17).

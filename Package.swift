@@ -11,10 +11,14 @@ let package = Package(
     ],
     targets: [
         .target(name: "JobFitKit"),
+        // The Mac app's views plus the code it shares with the iPhone app. The app you run is
+        // built from JobFit.xcodeproj; this target keeps `swift build` compiling the same files.
         .executableTarget(
             name: "JobFitApp",
             dependencies: ["JobFitKit"],
-            exclude: ["JobFit.entitlements"]
+            path: "Sources",
+            exclude: ["JobFitApp/JobFit.entitlements"],
+            sources: ["JobFitApp", "JobFitShared"]
         ),
         .executableTarget(name: "jobfit-eval", dependencies: ["JobFitKit"]),
         .testTarget(name: "JobFitKitTests", dependencies: ["JobFitKit"]),

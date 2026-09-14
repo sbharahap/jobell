@@ -41,7 +41,12 @@ public struct PDFExporter: Sendable {
         "/Library/TeX/texbin", "/usr/local/texlive/bin",
     ]
 
+    /// Always nil on iOS, which cannot launch another process. Export there takes the native
+    /// renderer, the route this app already falls back to on a Mac with no LaTeX installed.
     public static func locateEngine() -> URL? {
+        #if !os(macOS)
+        return nil
+        #else
         let manager = FileManager.default
         for engine in engines {
             for directory in searchPaths {
@@ -50,6 +55,7 @@ public struct PDFExporter: Sendable {
             }
         }
         return nil
+        #endif
     }
 
     /// tectonic takes a different command line from the TeX Live engines, so the arguments
