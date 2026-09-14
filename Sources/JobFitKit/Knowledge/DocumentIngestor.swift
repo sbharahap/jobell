@@ -1,9 +1,16 @@
+import CoreGraphics
 import Foundation
 import PDFKit
+#if canImport(AppKit)
+import AppKit
+#endif
 
 public enum IngestError: Error, LocalizedError {
     case unreadable(String)
     case noTextFound(String)
+    /// Slides and Pages files need the app that made them; macOS cannot read them without it.
+    case exportFirst(String)
+    case unsupported(String)
 
     public var errorDescription: String? {
         switch self {
@@ -12,7 +19,11 @@ public enum IngestError: Error, LocalizedError {
         case .noTextFound(let name):
             // Brief 10: say so rather than indexing an empty document that silently
             // matches nothing forever.
-            return "No text could be read from \(name). If it is a scan or a set of images, the text layer is missing."
+            return "No text could be read from \(name), not even by reading its pages as images."
+        case .exportFirst(let name):
+            return "\(name) can only be read by the app that made it. Export it as a PDF and add that instead."
+        case .unsupported(let name):
+            return "\(name) is not a format JobFit reads. PDF, Word, rich text, plain text, Markdown and images all work."
         }
     }
 }
@@ -21,25 +32,110 @@ public enum IngestError: Error, LocalizedError {
 public struct DocumentIngestor: Sendable {
     public init() {}
 
-    public static let supportedExtensions: Set<String> = ["pdf", "txt", "md", "markdown"]
+    /// Read as text directly.
+    static let textExtensions: Set<String> = ["txt", "md", "markdown"]
+    /// Read through the system's rich-text importer: Word, RTF, OpenDocument, web pages.
+    static let richTextExtensions: Set<String> = ["docx", "doc", "rtf", "rtfd", "odt", "html", "htm", "webarchive"]
+    /// Read with OCR.
+    static let imageExtensions: Set<String> = ["png", "jpg", "jpeg", "heic", "tiff", "tif"]
+    /// Accepted by the picker so the user is told what to do, rather than left with a greyed-out
+    /// file and no reason.
+    public static let exportFirstExtensions: Set<String> = ["pptx", "ppt", "key", "pages", "numbers", "xlsx"]
+
+    public static let supportedExtensions: Set<String> = Set(["pdf"])
+        .union(textExtensions).union(richTextExtensions).union(imageExtensions)
 
     /// Page boundary marker. Deliberately not a control character: Swift's `.newlines` set
     /// includes form feed, so a form-feed marker is consumed as a line separator and can never
     /// be matched again.
     public static let pageMarkerPrefix = "<<<PAGE "
 
+    /// Reads the formats that need no OCR. `extractTextReadingImages` is the full reader; this
+    /// stays synchronous for the resume parser, which wants a document's own text layer.
     public func extractText(from url: URL) throws -> String {
-        switch url.pathExtension.lowercased() {
-        case "pdf":
-            return try Self.extractPDF(url)
-        case "txt", "md", "markdown":
+        let name = url.lastPathComponent
+        let ext = url.pathExtension.lowercased()
+        if ext == "pdf" { return try Self.extractPDF(url) }
+        if Self.textExtensions.contains(ext) {
             guard let text = try? String(contentsOf: url, encoding: .utf8) else {
-                throw IngestError.unreadable(url.lastPathComponent)
+                throw IngestError.unreadable(name)
             }
             return text
-        default:
+        }
+        if Self.richTextExtensions.contains(ext) { return try Self.extractRichText(url) }
+        if Self.exportFirstExtensions.contains(ext) { throw IngestError.exportFirst(name) }
+        throw IngestError.unsupported(name)
+    }
+
+    /// Everything `extractText` reads, plus images and PDFs whose pages are pictures of text.
+    ///
+    /// A portfolio exported from a design tool often has its lettering converted to outlines,
+    /// and was skipped as having no text. Its pages are now rendered and read with the same OCR
+    /// the posting screenshots use.
+    public func extractTextReadingImages(from url: URL) async throws -> String {
+        let ext = url.pathExtension.lowercased()
+        if Self.imageExtensions.contains(ext) {
+            do {
+                return try await ScreenshotOCR.recognizeText(at: url)
+            } catch {
+                throw IngestError.noTextFound(url.lastPathComponent)
+            }
+        }
+        if ext == "pdf" {
+            do {
+                return try Self.extractPDF(url)
+            } catch IngestError.noTextFound {
+                return try await Self.recognizePDFPages(url)
+            }
+        }
+        return try extractText(from: url)
+    }
+
+    static func extractRichText(_ url: URL) throws -> String {
+        #if canImport(AppKit)
+        guard let attributed = try? NSAttributedString(url: url, options: [:], documentAttributes: nil) else {
             throw IngestError.unreadable(url.lastPathComponent)
         }
+        let text = attributed.string
+        guard text.filter(\.isLetter).count >= 20 else { throw IngestError.noTextFound(url.lastPathComponent) }
+        return text
+        #else
+        throw IngestError.unsupported(url.lastPathComponent)
+        #endif
+    }
+
+    /// Scale for rendering a page before OCR. At 1x, body text on an A4 page is too small for
+    /// accurate recognition.
+    static let ocrScale: CGFloat = 2
+
+    static func recognizePDFPages(_ url: URL) async throws -> String {
+        guard let document = PDFDocument(url: url) else { throw IngestError.unreadable(url.lastPathComponent) }
+        var pages: [String] = []
+        for index in 0..<document.pageCount {
+            guard let page = document.page(at: index), let image = render(page) else { continue }
+            let text = (try? await ScreenshotOCR.recognizeText(in: image)) ?? ""
+            pages.append("\(pageMarkerPrefix)\(index + 1)\n" + text)
+        }
+        let joined = pages.joined(separator: "\n")
+        guard joined.filter(\.isLetter).count >= 100 else {
+            throw IngestError.noTextFound(url.lastPathComponent)
+        }
+        return joined
+    }
+
+    private static func render(_ page: PDFPage) -> CGImage? {
+        let bounds = page.bounds(for: .mediaBox)
+        let width = Int(bounds.width * ocrScale), height = Int(bounds.height * ocrScale)
+        guard width > 0, height > 0,
+              let context = CGContext(
+                data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+        else { return nil }
+        context.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        context.scaleBy(x: ocrScale, y: ocrScale)
+        page.draw(with: .mediaBox, to: context)
+        return context.makeImage()
     }
 
     /// Page breaks are kept as markers because in a portfolio one page is usually one project,

@@ -199,15 +199,19 @@ final class ReviewModel {
             let report = try await KnowledgeIndexer(store: store, embedder: embedder)
                 .ingest(files: selection)
             indexedChunks = try store.chunks().count
-            var message = "Indexed \(report.documents) document\(report.documents == 1 ? "" : "s"). \(indexedChunks) passages available."
+            // The skipped files are listed in both cases. When nothing was read they are the
+            // whole answer, and an earlier version replaced them with a generic sentence exactly then.
+            var message = report.documents == 0
+                ? "Nothing was indexed."
+                : "Indexed \(report.documents) document\(report.documents == 1 ? "" : "s"). \(indexedChunks) passages available."
             if !report.skipped.isEmpty {
                 // Brief 10: a file that could not be read is named, not dropped in silence.
                 message += " Skipped " + report.skipped
                     .map { "\($0.filename) (\($0.reason))" }.joined(separator: "; ")
+            } else if report.documents == 0 {
+                message += " No files were in that selection."
             }
-            if report.documents == 0 {
-                message = "Nothing was indexed. Supported files are PDF, txt and Markdown."
-            }
+            log.info("index: skipped \(report.skipped.map(\.filename).joined(separator: ", "), privacy: .public)")
             indexMessage = message
             log.info("index: done, \(self.indexedChunks, privacy: .public) passages")
             stage = .setup

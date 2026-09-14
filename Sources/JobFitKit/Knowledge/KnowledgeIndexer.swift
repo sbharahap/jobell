@@ -39,7 +39,7 @@ public struct KnowledgeIndexer {
             let filename = file.lastPathComponent
             let text: String
             do {
-                text = try ingestor.extractText(from: file)
+                text = try await ingestor.extractTextReadingImages(from: file)
             } catch {
                 // Brief 10: a document that cannot be read is named, not skipped in silence.
                 report.skipped.append((filename, error.localizedDescription))
@@ -165,8 +165,11 @@ public struct KnowledgeIndexer {
                 files.append(url)
             }
         }
+        // Unsupported files are kept, so the reader names them in the report. Filtering them here
+        // dropped a folder's Word or Keynote portfolio before any report existed, in silence.
+        // Hidden files are the one exception: ".DS_Store" is not something the user chose.
         return files
-            .filter { DocumentIngestor.supportedExtensions.contains($0.pathExtension.lowercased()) }
+            .filter { !$0.lastPathComponent.hasPrefix(".") }
             .sorted { $0.lastPathComponent < $1.lastPathComponent }
     }
 

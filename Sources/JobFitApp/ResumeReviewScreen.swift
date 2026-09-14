@@ -107,7 +107,7 @@ private struct StartPanel: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("1. Your documents")
                         .font(.headline)
-                    Text("Resume, project write-ups, transcripts. PDF, text or Markdown, several at a time. Suggestions may only use facts these contain.")
+                    Text("Resume, portfolio, project write-ups, transcripts. PDF, Word, rich text, Markdown or images, several at a time; slides need exporting to PDF first. Suggestions may only use facts these contain.")
                         .font(.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     HStack {
@@ -375,9 +375,13 @@ private struct StartPanel: View {
         panel.canChooseFiles = true
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = true
-        panel.allowedContentTypes = [.pdf, .plainText, UTType(filenameExtension: "md") ?? .plainText]
+        // Every format the reader handles, plus slides and Pages files it cannot. Those are
+        // accepted so the report can say "export it as a PDF"; greyed out, they gave no reason,
+        // which is how a portfolio could not be added and nobody could tell why.
+        let extensions = DocumentIngestor.supportedExtensions.union(DocumentIngestor.exportFirstExtensions)
+        panel.allowedContentTypes = extensions.compactMap { UTType(filenameExtension: $0) } + [.folder]
         panel.prompt = "Add"
-        panel.message = "Choose your resume, project write-ups and transcripts. You can pick several, or a whole folder."
+        panel.message = "Choose your resume, portfolio, project write-ups and transcripts. Pick several at once, or a whole folder."
         guard panel.runModal() == .OK, !panel.urls.isEmpty else { return }
         Task { await model.indexDocuments(from: panel.urls) }
     }

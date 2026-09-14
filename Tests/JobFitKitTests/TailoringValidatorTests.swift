@@ -586,15 +586,25 @@ struct DocumentSelectionTests {
         #expect(expanded.map(\.lastPathComponent) == ["a.txt", "b.md"])
     }
 
-    /// A file type nothing can read is left out rather than failing the whole selection.
-    @Test("unsupported files are dropped, not fatal")
-    func unsupportedDropped() throws {
+    /// A file type nothing can read does not fail the whole selection, and is named rather than
+    /// dropped. This test used to expect it filtered out of the expansion, which is how a
+    /// folder's unreadable portfolio disappeared without ever being reported.
+    @Test("unsupported files are named, not fatal and not dropped")
+    func unsupportedNamed() throws {
         let root = URL(fileURLWithPath: NSTemporaryDirectory())
             .appendingPathComponent("jobfit-unsupported-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
-        try "x".write(to: root.appendingPathComponent("photo.png"), atomically: true, encoding: .utf8)
-        #expect(KnowledgeIndexer.expand([root]).isEmpty)
+        let archive = root.appendingPathComponent("archive.zip")
+        try "x".write(to: archive, atomically: true, encoding: .utf8)
+
+        #expect(KnowledgeIndexer.expand([root]).map(\.lastPathComponent) == ["archive.zip"])
+        do {
+            _ = try DocumentIngestor().extractText(from: archive)
+            Issue.record("expected an unsupported-format error")
+        } catch {
+            #expect(error.localizedDescription.contains("archive.zip"))
+        }
     }
 }
 
