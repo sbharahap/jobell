@@ -39,20 +39,27 @@ public struct PostingSnapshot: Sendable, Identifiable {
 /// them.
 public enum PostingStore {
     static func container(at url: URL) throws -> ModelContainer {
-        try ModelContainer(
-            for: StoredDocument.self, StoredChunk.self, StoredJobPosting.self,
-            configurations: ModelConfiguration(url: url)
-        )
+        try SharedContainer.container(at: url)
+    }
+
+    /// Copies of one posting read as one: applied if any copy is, with any reminder a copy holds.
+    static func merged(_ copies: [StoredJobPosting]) -> (StoredJobPosting, appliedAt: Date?, reminderID: String?) {
+        let representative = copies.max { $0.capturedAt < $1.capturedAt }!
+        return (representative, copies.compactMap(\.appliedAt).min(), copies.compactMap(\.reminderID).first)
     }
 
     /// Not applied to yet, soonest deadline first, then the undated ones.
     public static func unapplied(at url: URL, limit: Int = 4) throws -> [PostingSnapshot] {
         let context = ModelContext(try container(at: url))
-        let postings = try context.fetch(FetchDescriptor<StoredJobPosting>(
-            predicate: #Predicate { $0.appliedAt == nil }))
+        // All postings, not only the unapplied ones: a copy applied on another device has to be
+        // able to hide its unapplied twin.
+        let all = try context.fetch(FetchDescriptor<StoredJobPosting>())
 
-        return postings
-            .sorted { left, right in
+        return Dictionary(grouping: all, by: \.id).values
+            .map(merged)
+            .filter { $0.appliedAt == nil }
+            .sorted { lhs, rhs in
+                let left = lhs.0, right = rhs.0
                 switch (left.deadlineDate, right.deadlineDate) {
                 case let (l?, r?): return l < r
                 // A dated posting is the urgent one; an undated posting is not last because it
@@ -63,11 +70,11 @@ public enum PostingStore {
                 }
             }
             .prefix(limit)
-            .map {
+            .map { posting, _, reminderID in
                 PostingSnapshot(
-                    id: $0.id, title: $0.title, company: $0.company,
-                    deadline: $0.deadlineDate, applyURL: $0.applyURL,
-                    reminderID: $0.reminderID)
+                    id: posting.id, title: posting.title, company: posting.company,
+                    deadline: posting.deadlineDate, applyURL: posting.applyURL,
+                    reminderID: reminderID)
             }
     }
 
@@ -80,17 +87,19 @@ public enum PostingStore {
         let context = ModelContext(try container(at: url))
         let id = posting.id
         let existing = try context.fetch(FetchDescriptor<StoredJobPosting>(
-            predicate: #Predicate { $0.id == id })).first
+            predicate: #Predicate { $0.id == id }))
 
-        if let existing {
-            existing.title = posting.title
-            existing.company = posting.company
-            existing.applyDeadline = posting.applyDeadline
-            existing.applyURL = posting.applyURL
-            existing.eligibilityOutcome = posting.eligibilityOutcome
-            existing.source = posting.source
-        } else {
+        if existing.isEmpty {
             context.insert(posting)
+        }
+        // Every copy, since a synced store may hold more than one.
+        for copy in existing {
+            copy.title = posting.title
+            copy.company = posting.company
+            copy.applyDeadline = posting.applyDeadline
+            copy.applyURL = posting.applyURL
+            copy.eligibilityOutcome = posting.eligibilityOutcome
+            copy.source = posting.source
         }
         try context.save()
     }
@@ -98,13 +107,13 @@ public enum PostingStore {
     /// One posting by id, for a caller that needs its deadline before scheduling anything.
     public static func snapshot(id: String, at url: URL) throws -> PostingSnapshot? {
         let context = ModelContext(try container(at: url))
-        guard let posting = try context.fetch(FetchDescriptor<StoredJobPosting>(
-            predicate: #Predicate { $0.id == id })).first
-        else { return nil }
+        let copies = try context.fetch(FetchDescriptor<StoredJobPosting>(predicate: #Predicate { $0.id == id }))
+        guard !copies.isEmpty else { return nil }
+        let (posting, _, reminderID) = merged(copies)
         return PostingSnapshot(
             id: posting.id, title: posting.title, company: posting.company,
             deadline: posting.deadlineDate, applyURL: posting.applyURL,
-            reminderID: posting.reminderID)
+            reminderID: reminderID)
     }
 
     public static func setReminder(_ reminderID: String?, forPostingID id: String, at url: URL) throws {

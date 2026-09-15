@@ -8,16 +8,19 @@ public enum DocumentKind: String, Codable, Sendable, CaseIterable {
 
 /// A document the user added. The original file is never modified (brief 0.5); this holds a
 /// copy of its text for retrieval.
+/// CloudKit shapes these models (brief 18): no unique constraints, a default for every value, and
+/// optional relationships. Uniqueness is kept by the reads and by `KnowledgeStore.mergeDuplicates`
+/// instead, since two devices can each create the same record before either has synced.
 @Model
 public final class StoredDocument {
-    @Attribute(.unique) public var id: String
-    public var kind: DocumentKind
-    public var filename: String
-    public var addedAt: Date
-    public var rawText: String
+    public var id: String = ""
+    public var kind: DocumentKind = DocumentKind.other
+    public var filename: String = ""
+    public var addedAt: Date = Date()
+    public var rawText: String = ""
 
     @Relationship(deleteRule: .cascade, inverse: \StoredChunk.document)
-    public var chunks: [StoredChunk] = []
+    public var chunks: [StoredChunk]? = []
 
     public init(id: String, kind: DocumentKind, filename: String, addedAt: Date, rawText: String) {
         self.id = id
@@ -34,17 +37,12 @@ public final class StoredDocument {
 /// meaningful on its own: a claim citing `resume#projects#2` can be checked by a human.
 @Model
 public final class StoredChunk {
-    @Attribute(.unique) public var id: String
-    public var text: String
-    /// Which part of the document this came from, e.g. "PROJECTS" or "OPTENSE".
-    /// Shown next to evidence so the user can see where a claim comes from.
-    public var sectionLabel: String
-    /// Position in the document, for ordering and for showing neighbouring context.
-    public var order: Int
-    /// Page it came from, so evidence can be cited precisely enough to find by hand.
+    public var id: String = ""
+    public var text: String = ""
+    public var sectionLabel: String = ""
+    public var order: Int = 0
     public var pageNumber: Int?
-    /// Mean-pooled contextual embedding. Empty until the chunk is embedded.
-    public var embedding: [Float]
+    public var embedding: [Float] = []
     public var document: StoredDocument?
 
     public init(

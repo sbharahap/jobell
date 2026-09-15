@@ -254,7 +254,7 @@ final class ReviewModel {
         indexedDocuments = ((try? store.documents()) ?? [])
             .sorted { $0.addedAt < $1.addedAt }
             .map { IndexedDocument(id: $0.id, filename: $0.filename, kind: $0.kind.rawValue,
-                                   passages: $0.chunks.count) }
+                                   passages: $0.chunks?.count ?? 0) }
     }
 
     /// Reads the posting, then fills the requirements box from what it found.

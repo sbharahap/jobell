@@ -7,19 +7,20 @@ import SwiftData
 /// home screen shows and the button clears (brief 17).
 @Model
 public final class StoredJobPosting {
-    @Attribute(.unique) public var id: String
-    public var source: String
-    public var capturedAt: Date
+    // No unique constraint and a default for every value: CloudKit requires both (brief 18).
+    public var id: String = ""
+    public var source: String = ""
+    public var capturedAt: Date = Date()
 
-    public var title: String
-    public var company: String
+    public var title: String = ""
+    public var company: String = ""
     /// ISO-8601, and often nil: most remote postings roll. Never invented (brief 13).
     public var applyDeadline: String?
     public var applyURL: String?
 
     /// Raw values rather than the enums, so the widget can read this store without linking the
     /// whole library.
-    public var eligibilityOutcome: String
+    public var eligibilityOutcome: String = ""
     public var tier: String?
 
     /// Identifier of the reminder created for this posting, when the user asked for one.

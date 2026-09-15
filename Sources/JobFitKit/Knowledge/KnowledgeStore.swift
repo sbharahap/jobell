@@ -3,19 +3,15 @@ import SwiftData
 
 /// Local store for the user's documents and their chunks (brief 2.1).
 ///
-/// On device only. Nothing here is uploaded, and iCloud sync stays out of this phase: it would
-/// change the privacy claim in brief 0.4 from "never leaves the device" to "never leaves your
-/// iCloud", which is a different sentence and needs to be said in the UI before it is true.
+/// On device by default. When the user turns sync on, the app mirrors it to their private iCloud
+/// database (brief 0.4, 18); nothing reaches any other server.
 @MainActor
 public final class KnowledgeStore {
     public let container: ModelContainer
     public let context: ModelContext
 
     public init(url: URL) throws {
-        container = try ModelContainer(
-            for: StoredDocument.self, StoredChunk.self, StoredJobPosting.self,
-            configurations: ModelConfiguration(url: url)
-        )
+        container = try SharedContainer.container(at: url)
         context = ModelContext(container)
     }
 
@@ -81,7 +77,7 @@ public final class KnowledgeStore {
             let copy = StoredDocument(
                 id: document.id, kind: document.kind, filename: document.filename,
                 addedAt: document.addedAt, rawText: document.rawText)
-            let chunks = document.chunks.map {
+            let chunks = (document.chunks ?? []).map {
                 StoredChunk(
                     id: $0.id, text: $0.text, sectionLabel: $0.sectionLabel, order: $0.order,
                     pageNumber: $0.pageNumber, embedding: $0.embedding)
@@ -127,12 +123,56 @@ public final class KnowledgeStore {
         try context.save()
     }
 
+    /// One per id. A synced store can hold the same document twice, indexed on two devices.
     public func documents() throws -> [StoredDocument] {
-        try context.fetch(FetchDescriptor<StoredDocument>())
+        Self.firstPerID(try context.fetch(FetchDescriptor<StoredDocument>(sortBy: [SortDescriptor(\.addedAt, order: .reverse)])), id: \.id)
     }
 
+    /// One per id, so a resume indexed on both devices does not cite every passage twice.
     public func chunks() throws -> [StoredChunk] {
-        try context.fetch(FetchDescriptor<StoredChunk>(sortBy: [SortDescriptor(\.id)]))
+        Self.firstPerID(try context.fetch(FetchDescriptor<StoredChunk>(sortBy: [SortDescriptor(\.id)])), id: \.id)
+    }
+
+    nonisolated static func firstPerID<T>(_ items: [T], id: (T) -> String) -> [T] {
+        var seen = Set<String>()
+        return items.filter { seen.insert(id($0)).inserted }
+    }
+
+    /// Deletes the extra rows sync leaves behind, keeping what any copy knew.
+    ///
+    /// A posting keeps the earliest applied date and any reminder from its copies, so marking it
+    /// applied on one device is never undone by a stale copy from the other. A document keeps the
+    /// copy with the most passages, and a passage keeps the copy attached to that document.
+    /// Returns how many rows were deleted directly.
+    @discardableResult
+    public func mergeDuplicates() throws -> Int {
+        var removed = 0
+
+        let postings = try context.fetch(FetchDescriptor<StoredJobPosting>())
+        for copies in Dictionary(grouping: postings, by: \.id).values where copies.count > 1 {
+            let keep = copies.max { ($0.appliedAt == nil ? 0 : 1, $0.capturedAt) < ($1.appliedAt == nil ? 0 : 1, $1.capturedAt) }!
+            keep.appliedAt = copies.compactMap(\.appliedAt).min()
+            keep.reminderID = keep.reminderID ?? copies.compactMap(\.reminderID).first
+            for copy in copies where copy !== keep { context.delete(copy); removed += 1 }
+        }
+
+        let documents = try context.fetch(FetchDescriptor<StoredDocument>())
+        var keptDocuments: [String: StoredDocument] = [:]
+        for copies in Dictionary(grouping: documents, by: \.id).values {
+            let keep = copies.max { (($0.chunks?.count ?? 0), $0.addedAt) < (($1.chunks?.count ?? 0), $1.addedAt) }!
+            keptDocuments[keep.id] = keep
+            for copy in copies where copy !== keep { context.delete(copy); removed += 1 }
+        }
+
+        let chunks = try context.fetch(FetchDescriptor<StoredChunk>())
+        for copies in Dictionary(grouping: chunks, by: \.id).values where copies.count > 1 {
+            let owner = copies.first.flatMap { $0.document?.id }.flatMap { keptDocuments[$0] }
+            let keep = copies.first { $0.document === owner } ?? copies[0]
+            for copy in copies where copy !== keep && !copy.isDeleted { context.delete(copy); removed += 1 }
+        }
+
+        try context.save()
+        return removed
     }
 
     public func removeDocument(id: String) throws {
