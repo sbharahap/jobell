@@ -179,6 +179,7 @@ targets:
       - target: JobFitKit
         embed: true
       - target: JobFitWidgetiOS
+      - target: JobFitShareiOS
     settings:
       base:
         PRODUCT_NAME: JobFit
@@ -210,3 +211,34 @@ targets:
         com.apple.developer.icloud-services:
           - CloudKit
         aps-environment: development
+
+  # "Analyse with JobFit" in the share sheet (decision 6): analyses and tracks, then hands the
+  # result to the app through the app group. Photos inside the app stays the other way in.
+  JobFitShareiOS:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Sources/JobFitShareiOS
+        excludes:
+          - Info.plist
+          - "*.entitlements"
+      - path: Sources/JobFitShared
+    dependencies:
+      - target: JobFitKit
+    settings:
+      base:
+        PRODUCT_NAME: JobFitShare
+        PRODUCT_BUNDLE_IDENTIFIER: com.sbharahap.JobFit.Share
+        MARKETING_VERSION: "0.1"
+        CURRENT_PROJECT_VERSION: "1"
+        GENERATE_INFOPLIST_FILE: NO
+        INFOPLIST_FILE: Sources/JobFitShareiOS/Info.plist
+        SWIFT_VERSION: "6.0"
+        DEVELOPMENT_TEAM: 2R786KVV88
+        CODE_SIGN_STYLE: Automatic
+        TARGETED_DEVICE_FAMILY: "1"
+    entitlements:
+      path: Sources/JobFitShareiOS/JobFitShareiOS.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.sbharahap.JobFit

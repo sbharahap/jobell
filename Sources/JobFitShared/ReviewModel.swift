@@ -54,6 +54,7 @@ final class ReviewModel {
     /// read. Shown in the same grey as a count of requirements, it reads as a footnote, and
     /// someone could take an unread posting for one that raised no objection (brief 12).
     var postingWarnings: [String] = []
+    var lastResult: JobExtractor.Result?
     /// Why the model cannot be used right now, shown before the user presses anything. Nil when it
     /// is ready. Re-read whenever the app returns to the foreground, since a download finishes
     /// while the app is in the background.
@@ -279,26 +280,9 @@ final class ReviewModel {
             let started = Date()
             let result = try await JobExtractor().extract(from: source)
             log.info("analyse: done in \(Date().timeIntervalSince(started), format: .fixed(precision: 1))s")
-            extraction = result.extraction
-            // The requirements box stops being something to type by hand. It stays editable:
-            // the extraction can be wrong, and the user is the one who can tell.
-            let found = result.extraction.requiredSkills
-                + result.extraction.preferredSkills
-                + result.extraction.responsibilities
-            // p15 points steer the rewrites, names are the fallback when the points stage was
-            // refused. Held back until TailoringValidator could stop borrowed standing, leadership
-            // and scale claims: Set C with posting sentences as requirements then measured zero
-            // skill hallucinations, zero unsupported qualitative claims among offered rewrites, and
-            // 76 suggestions offered against 98 for names - fewer, and aimed at what was asked.
-            let points = result.extraction.requiredPoints + result.extraction.preferredPoints
-            let lead = points.isEmpty
-                ? result.extraction.requiredSkills + result.extraction.preferredSkills
-                : points
-            let forTailoring = lead + result.extraction.responsibilities
-            if !forTailoring.isEmpty { requirements = forTailoring.joined(separator: "\n") }
-            pointChecks = []
-            postingMessage = Self.summary(of: result)
-            postingWarnings = Self.warnings(of: result)
+            apply(result)
+            // Kept so the share sheet can hand exactly this result to the app.
+            lastResult = result
             stage = .setup
         } catch {
             log.error("analyse: failed: \(String(describing: error), privacy: .public)")
@@ -309,6 +293,43 @@ final class ReviewModel {
             stage = .failed((error as? LocalizedError)?.errorDescription
                 ?? "Could not read the posting: \(error)")
         }
+    }
+
+    /// Shows an analysis, whether it was just run or handed over from the share sheet.
+    func apply(_ result: JobExtractor.Result) {
+        extraction = result.extraction
+        // The requirements box stops being something to type by hand. It stays editable:
+        // the extraction can be wrong, and the user is the one who can tell.
+        let found = result.extraction.requiredSkills
+            + result.extraction.preferredSkills
+            + result.extraction.responsibilities
+        // p15 points steer the rewrites, names are the fallback when the points stage was
+        // refused. Held back until TailoringValidator could stop borrowed standing, leadership
+        // and scale claims: Set C with posting sentences as requirements then measured zero
+        // skill hallucinations, zero unsupported qualitative claims among offered rewrites, and
+        // 76 suggestions offered against 98 for names - fewer, and aimed at what was asked.
+        let points = result.extraction.requiredPoints + result.extraction.preferredPoints
+        let lead = points.isEmpty
+            ? result.extraction.requiredSkills + result.extraction.preferredSkills
+            : points
+        let forTailoring = lead + result.extraction.responsibilities
+        if !forTailoring.isEmpty { requirements = forTailoring.joined(separator: "\n") }
+        pointChecks = []
+        postingMessage = Self.summary(of: result)
+        postingWarnings = Self.warnings(of: result)
+    }
+
+    /// Loads a posting analysed in the share sheet, so the app does not analyse it a second time.
+    func adopt(_ capture: SharedCapture) {
+        postingText = capture.postingText
+        postingKind = capture.kind
+        apply(capture.result)
+        lastResult = capture.result
+        isTracked = capture.tracked
+        reminderScheduled = false
+        reminderMessage = nil
+        postingMessage = [postingMessage, "Analysed from the share sheet."].compactMap { $0 }.joined(separator: " ")
+        stage = .setup
     }
 
     /// Names what was found and, just as plainly, what was not.

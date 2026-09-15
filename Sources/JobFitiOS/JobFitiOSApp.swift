@@ -14,13 +14,14 @@ import SwiftUI
 struct JobFitiOSApp: App {
     @State private var model = ReviewModel()
     @Environment(\.scenePhase) private var phase
+    @State private var tab = "posting"
 
     var body: some Scene {
         WindowGroup {
-            TabView {
-                Tab("Posting", systemImage: "doc.text.magnifyingglass") { PostingTab(model: model) }
-                Tab("Documents", systemImage: "folder") { DocumentsTab(model: model) }
-                Tab("Tracked", systemImage: "checklist") { TrackedTab() }
+            TabView(selection: $tab) {
+                Tab("Posting", systemImage: "doc.text.magnifyingglass", value: "posting") { PostingTab(model: model) }
+                Tab("Documents", systemImage: "folder", value: "documents") { DocumentsTab(model: model) }
+                Tab("Tracked", systemImage: "checklist", value: "tracked") { TrackedTab() }
             }
             // One place for long work and failures, whichever tab started them.
             .overlay {
@@ -35,17 +36,30 @@ struct JobFitiOSApp: App {
                 Text(model.failureMessage ?? "")
             }
             .task {
+                adoptSharedCapture()
                 model.refreshIndexCount()
                 model.refreshModelReadiness()
             }
             .onChange(of: phase) { _, now in
                 if now == .active {
+                    // A posting analysed in the share sheet, handed over to be finished here.
+                    adoptSharedCapture()
                     model.refreshModelReadiness()
                     // Picks up what synced while the app was away, merged into single records.
                     model.refreshIndexCount()
                 }
             }
         }
+    }
+}
+
+extension JobFitiOSApp {
+    /// Opens on the Posting tab when the share sheet handed something over, or the analysis
+    /// would load into a tab the user is not looking at.
+    private func adoptSharedCapture() {
+        guard let capture = SharedCapture.take() else { return }
+        model.adopt(capture)
+        tab = "posting"
     }
 }
 
