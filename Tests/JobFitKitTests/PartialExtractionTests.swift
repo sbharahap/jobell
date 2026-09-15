@@ -1,4 +1,5 @@
 import Foundation
+import FoundationModels
 import Testing
 @testable import JobFitKit
 
@@ -96,5 +97,27 @@ struct LanguageFailureMessageTests {
                 .errorDescription)
         #expect(message.contains("Croatian"))
         #expect(message.contains("does not read that language"))
+    }
+}
+
+/// Seen on the user's iPhone: "The on-device model is unavailable: modelNotReady".
+@Suite("Model readiness messages")
+struct ModelReadinessTests {
+    @Test("each unavailable reason is explained in words, with what to do", arguments: [
+        SystemLanguageModel.Availability.UnavailableReason.modelNotReady,
+        .appleIntelligenceNotEnabled,
+        .deviceNotEligible,
+    ])
+    func reasonsAreExplained(_ reason: SystemLanguageModel.Availability.UnavailableReason) {
+        let text = ModelReadiness.explanation(for: reason)
+        #expect(!text.contains("modelNotReady"))
+        #expect(!text.contains("appleIntelligenceNotEnabled"))
+        #expect(!text.contains("deviceNotEligible"))
+        #expect(text.contains("still work"))
+    }
+
+    @Test("not ready says it is not the setting")
+    func notReadyIsNotTheSetting() {
+        #expect(ModelReadiness.explanation(for: .modelNotReady).contains("Apple Intelligence is on"))
     }
 }

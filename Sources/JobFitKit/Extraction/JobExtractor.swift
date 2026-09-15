@@ -22,8 +22,9 @@ public enum ExtractionError: Error, LocalizedError {
 
     public var errorDescription: String? {
         switch self {
-        case .modelUnavailable(let reason):
-            return "The on-device model is unavailable: \(reason)"
+        case .modelUnavailable(let explanation):
+            // Already a sentence written for the user by ModelReadiness.
+            return explanation
         case .inputTooShort(let count):
             return "Only \(count) characters of posting text were found. That is too little to analyse. Try a fuller screenshot or paste the posting text."
         case .generationFailed(let stage, let underlying):
@@ -220,13 +221,8 @@ public struct JobExtractor: Sendable {
     }
 
     public static func assertModelAvailable() throws {
-        switch SystemLanguageModel.default.availability {
-        case .available:
-            return
-        case .unavailable(let reason):
-            throw ExtractionError.modelUnavailable(String(describing: reason))
-        @unknown default:
-            throw ExtractionError.modelUnavailable("unknown reason")
+        if let explanation = ModelReadiness.explanation() {
+            throw ExtractionError.modelUnavailable(explanation)
         }
     }
 

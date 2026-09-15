@@ -54,6 +54,14 @@ final class ReviewModel {
     /// read. Shown in the same grey as a count of requirements, it reads as a footnote, and
     /// someone could take an unread posting for one that raised no objection (brief 12).
     var postingWarnings: [String] = []
+    /// Why the model cannot be used right now, shown before the user presses anything. Nil when it
+    /// is ready. Re-read whenever the app returns to the foreground, since a download finishes
+    /// while the app is in the background.
+    var modelUnavailable: String?
+
+    func refreshModelReadiness() {
+        modelUnavailable = ModelReadiness.explanation()
+    }
     /// Set once the user takes the tracking decision, so the button can say it is done.
     var isTracked = false
 
@@ -359,6 +367,10 @@ final class ReviewModel {
         }
 
         pointChecks = []
+        if let unavailable = ModelReadiness.explanation() {
+            pointProgress = unavailable
+            return
+        }
         log.info("points: checking \(points.count, privacy: .public)")
         do {
             let embedder = try ContextualEmbedder()
@@ -498,6 +510,12 @@ final class ReviewModel {
 
     func generateSuggestions() async {
         guard let document else { return }
+        // Checked before starting. Tailoring calls the model directly, and an unready model failed
+        // part-way with an error that named nothing the user could do.
+        if let unavailable = ModelReadiness.explanation() {
+            stage = .failed(unavailable)
+            return
+        }
         let lines = document.tailorableLines
         guard !lines.isEmpty else {
             stage = .failed("No bullet lines were found in that resume, so there is nothing to tailor.")

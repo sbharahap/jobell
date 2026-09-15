@@ -14,6 +14,13 @@ struct PostingTab: View {
     var body: some View {
         NavigationStack {
             Form {
+                if let unavailable = model.modelUnavailable {
+                    Section {
+                        Label(unavailable, systemImage: "hourglass")
+                            .font(.callout).foregroundStyle(.orange)
+                        Button("Check again") { model.refreshModelReadiness() }
+                    }
+                }
                 Section {
                     PhotosPicker(selection: $photos, matching: .images) {
                         Label("Read from screenshots", systemImage: "photo.on.rectangle")
@@ -44,7 +51,8 @@ struct PostingTab: View {
 
                 Section {
                     Button("Analyse posting") { Task { await model.analysePosting() } }
-                        .disabled(model.postingText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .disabled(model.postingText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                  || model.modelUnavailable != nil)
                     if model.extraction != nil {
                         Button(model.isTracked ? "Tracked" : "Track this posting") { model.trackPosting() }
                             .disabled(model.isTracked)

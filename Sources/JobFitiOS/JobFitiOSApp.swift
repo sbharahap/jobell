@@ -8,6 +8,7 @@ import SwiftUI
 @main
 struct JobFitiOSApp: App {
     @State private var model = ReviewModel()
+    @Environment(\.scenePhase) private var phase
 
     var body: some Scene {
         WindowGroup {
@@ -29,7 +30,13 @@ struct JobFitiOSApp: App {
             } message: {
                 Text(model.failureMessage ?? "")
             }
-            .task { model.refreshIndexCount() }
+            .task {
+                model.refreshIndexCount()
+                model.refreshModelReadiness()
+            }
+            .onChange(of: phase) { _, now in
+                if now == .active { model.refreshModelReadiness() }
+            }
         }
     }
 }
