@@ -42,8 +42,9 @@ echo "registered bundles:"
 "$LSR" -dump 2>/dev/null | grep -o '/[^ ]*JobFit[^ ]*\.app' | sort -u | sed 's/^/  /'
 # iPhone builds share the bundle id on purpose (one app on two platforms) but cannot run on the
 # Mac, so they cannot be where the Mac widget resolves to. Counting them made every install after
-# the first simulator build end in a false warning.
-COUNT=$("$LSR" -dump 2>/dev/null | grep -o '/[^ ]*JobFit\.app' | grep -v -e '-iphonesimulator/' -e '-iphoneos/' | sort -u | wc -l | tr -d ' ')
+# the first simulator build end in a false warning. Placeholders are macOS's stand-ins for an app
+# installed on the user's iPhone, and do not run on the Mac either.
+COUNT=$("$LSR" -dump 2>/dev/null | grep -o '/[^ ]*JobFit\.app' | grep -v -e '-iphonesimulator/' -e '-iphoneos/' -e '/Placeholders-' | sort -u | wc -l | tr -d ' ')
 if [ "$COUNT" != "1" ]; then
   echo
   echo "WARNING: $COUNT copies of JobFit.app are registered. Two registrations of one bundle id"
