@@ -88,6 +88,13 @@ struct PostingTab: View {
                    !(extraction.requiredPoints.isEmpty && extraction.requiredSkills.isEmpty) {
                     Section { PointChecksView(model: model) }
                 }
+
+                if model.extraction != nil {
+                    Section {
+                        Label("Tailor your resume for this posting on your Mac, where each suggestion is shown in place in the whole document.", systemImage: "laptopcomputer")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
             }
             .navigationTitle("Posting")
             .onChange(of: photos) { _, items in Task { await readScreenshots(items) } }

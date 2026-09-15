@@ -2,9 +2,14 @@ import AppIntents
 import JobFitKit
 import SwiftUI
 
-/// The iPhone app (brief 18). A full app rather than a companion: it captures postings, reads
-/// documents, checks them, tracks, reminds and reviews. Its natural job is capture - a screenshot
-/// of a posting seen on a phone - but nothing here depends on the Mac.
+/// The iPhone app (brief 18, 19): capture a posting, analyse it, check it against the documents,
+/// track it and be reminded.
+///
+/// Resume review is not here, by the user's decision on 2026-09-15 and as brief 19 designs it.
+/// A first version listed suggestions as cards, and the user pointed out what that loses: judging
+/// a rewrite needs the document around it - which role it sits under, which line is next to it.
+/// The Binus case showed why: a swapped project only looked wrong under its internship heading.
+/// Review and export happen on the Mac, against the whole resume.
 @main
 struct JobFitiOSApp: App {
     @State private var model = ReviewModel()
@@ -15,7 +20,6 @@ struct JobFitiOSApp: App {
             TabView {
                 Tab("Posting", systemImage: "doc.text.magnifyingglass") { PostingTab(model: model) }
                 Tab("Documents", systemImage: "folder") { DocumentsTab(model: model) }
-                Tab("Resume", systemImage: "text.badge.checkmark") { ResumeTab(model: model) }
                 Tab("Tracked", systemImage: "checklist") { TrackedTab() }
             }
             // One place for long work and failures, whichever tab started them.
