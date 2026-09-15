@@ -66,10 +66,21 @@ public enum Prompts {
     ///   the cost with the labeler's own bullets as the key: 56% of bullets caught, the misses
     ///   being every point without a technology in it. The names call is unchanged, so what set
     ///   B and set C were measured on still exists; the points are added beside it.
-    public static let version = "p15"
+    /// - p16 adds a plain English lead sentence, used only when the model refuses a posting as a
+    ///   language it does not handle. It refused four set A postings - LOKER 3, 4, 9 and 10,
+    ///   English LinkedIn and job-board pages - deterministically, and the user's English UNDP
+    ///   posting from Instagram the same way. Bisected on LOKER 4: the refusal followed the
+    ///   opening, a header of short fragments around "Jakarta, Jakarta, Indonesia"; the same text
+    ///   with that line elsewhere, or any English sentence first, was accepted. Leading every
+    ///   payload with it read all four, but changed answers on postings that never needed it:
+    ///   on the same 42, point recall fell 0.735 to 0.706, LOKER 34's points collapsing into
+    ///   skill names. On refusal only, those 42 keep p15's answers exactly.
+    public static let version = "p16"
 
-    static func postingPayload(_ source: String) -> String {
-        "JOB POSTING:\n\n\(source)"
+    static let payloadLead = "Below is the text of a job posting, captured from a web page or a screenshot, including whatever the page showed around it."
+
+    static func postingPayload(_ source: String, lead: Bool = false) -> String {
+        (lead ? "\(payloadLead)\n\n" : "") + "JOB POSTING:\n\n\(source)"
     }
 
     static let identity = """
@@ -143,8 +154,8 @@ public enum Prompts {
     public static var debugEligibilityInstructions: String { eligibility }
     public static var debugEligibilityReadingGuide: String { eligibilityReadingGuide }
 
-    static func eligibilityPayload(_ source: String) -> String {
-        "\(eligibilityReadingGuide)\n\nJOB POSTING:\n\n\(source)"
+    static func eligibilityPayload(_ source: String, lead: Bool = false) -> String {
+        (lead ? "\(payloadLead)\n\n" : "") + "\(eligibilityReadingGuide)\n\nJOB POSTING:\n\n\(source)"
     }
 
     /// Judges one requirement against retrieved evidence.

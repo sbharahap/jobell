@@ -389,6 +389,12 @@ final class ReviewModel {
         if let closed = result.extraction.closedNotice {
             warnings.append("The page says this posting is closed: \u{201C}\(closed)\u{201D} Check the listing before spending time on it.")
         }
+        let omitted = result.extraction.omittedLines
+        if !omitted.isEmpty {
+            let language = result.extraction.omittedLanguage ?? "a language the on-device model does not read"
+            let sample = omitted.prefix(3).map { "\u{201C}\($0.prefix(70))\u{201D}" }.joined(separator: ", ")
+            warnings.append("The model would not read this posting with its \(language) lines in, so \(omitted.count) line\(omitted.count == 1 ? " was" : "s were") left out: \(sample)\(omitted.count > 3 ? ", …" : ""). If a requirement was among them, it was not analysed.")
+        }
         if result.refusedStages.contains("eligibility") {
             warnings.append("The work-authorisation wording in this posting was never read: the on-device safety system refused that stage. Nothing was assumed in its place, so read the posting's own words on visas and location before you apply.")
         }

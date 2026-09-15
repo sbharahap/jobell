@@ -44,6 +44,12 @@ public struct JobExtraction: Codable, Sendable {
     /// the app does not guess at closure from dates or silence, only quotes a page that states it.
     public var closedNotice: String? = nil
 
+    /// Lines set aside because the model refused the text with them in it and they read as a
+    /// language it does not handle. Empty on almost every posting; shown when not, since a
+    /// requirement could have been among them.
+    public var omittedLines: [String] = []
+    public var omittedLanguage: String? = nil
+
     public var confidenceByField: [String: Confidence]
 
     /// The deterministic work-rights decision layered on top of the model's classification.

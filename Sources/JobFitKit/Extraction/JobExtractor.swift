@@ -31,7 +31,8 @@ public enum ExtractionError: Error, LocalizedError {
             // Brief 10: report model failures honestly rather than returning an empty result.
             return "The model failed during \(stage): \(underlying)"
         case .unsupportedLanguage(let detected, let confidence):
-            return "This posting appears to be written in \(detected), and the on-device model does not read that language. It supports 23 languages and refuses anything else outright, so nothing could be extracted. Detection confidence \(Int(confidence * 100))%. An English posting, or the English version of this one, will work."
+            // `confidence` is the share of the judged text in unreadable languages, measured line by line.
+            return "About \(Int(confidence * 100))% of this posting is written in \(detected), and the on-device model does not read that language. It supports 23 languages and refuses anything else outright, so nothing could be extracted. An English posting, or the English version of this one, will work."
         case .modelRefusedLanguage(let stage, let detected, let confidence, let listed):
             let percent = Int(confidence * 100)
             if listed {
@@ -87,6 +88,10 @@ public struct JobExtractor: Sendable {
 
     public init() {}
 
+    /// Whether payloads open with Prompts.payloadLead. Set only on the retry after the model
+    /// refused a posting as a language it does not handle (p16).
+    private var leadWithSentence = false
+
     public func extract(from rawText: String) async throws -> Result {
         let source = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard source.count >= Self.minimumUsableCharacters else {
@@ -94,18 +99,45 @@ public struct JobExtractor: Sendable {
         }
         try Self.assertModelAvailable()
 
-        // Checked before any model call: an unsupported language is refused by the model with an
-        // opaque error part-way through, and saying so up front costs nothing and explains itself.
-        let detection = LanguageGate.detect(source)
-        guard detection.isSupported else {
+        // Checked before any model call, line by line: an unsupported language is refused by the
+        // model with an opaque error part-way through, and judging the whole text at once was
+        // swayed by whatever came first - an Instagram screenshot's Indonesian interface made an
+        // English posting read as Indonesian at 99% (see LanguageGate.assess).
+        let assessment = LanguageGate.assess(source)
+        guard assessment.isReadable else {
             throw ExtractionError.unsupportedLanguage(
-                detected: detection.displayName, confidence: detection.confidence
+                detected: assessment.mainUnsupportedLanguage ?? assessment.detection.displayName,
+                confidence: 1 - assessment.supportedShare
             )
         }
-        // Detection is not always sure: one Indonesian posting read 0.56 and one English posting
-        // read 0.57, so no threshold separates them. Uncertain text is attempted, and the model's
-        // own refusal is caught in `withGuardrailRetry` and reported in the same words.
 
+        do {
+            return try await runStages(source: source, detection: assessment.detection)
+        } catch ExtractionError.modelRefusedLanguage {
+            // First, the same text with an English sentence before it (p16). Nothing is lost.
+            var retrying = self
+            retrying.leadWithSentence = true
+            do {
+                return try await retrying.runStages(source: source, detection: assessment.detection)
+            } catch ExtractionError.modelRefusedLanguage where !assessment.unsupportedLines.isEmpty {
+                return try await retrying.withoutUnreadableLines(source, assessment)
+            }
+        }
+    }
+
+    /// Last resort: mostly readable text the model refused even with the lead sentence. Line
+    /// detection misreads proper nouns, so doing this up front would have cost postings their
+    /// titles and locations for no reason when the model accepts the whole.
+    private func withoutUnreadableLines(_ source: String, _ assessment: LanguageGate.Assessment) async throws -> Result {
+        let reduced = LanguageGate.removing(assessment.unsupportedLines, from: source)
+        let result = try await runStages(source: reduced, detection: assessment.detection)
+        var extraction = result.extraction
+        extraction.omittedLines = assessment.unsupportedLines
+        extraction.omittedLanguage = assessment.mainUnsupportedLanguage
+        return Result(extraction: extraction, timings: result.timings, refusedStages: result.refusedStages)
+    }
+
+    private func runStages(source: String, detection: LanguageGate.Detection) async throws -> Result {
         var timings = Timings()
         var retries = 0
         var refused: [String] = []
@@ -233,7 +265,7 @@ public struct JobExtractor: Sendable {
     private static let extractionOptions = GenerationOptions(temperature: 0.0)
 
     private func runIdentity(source: String) async throws -> JobIdentityDraft {
-        let prompt = Prompts.postingPayload(source)
+        let prompt = Prompts.postingPayload(source, lead: leadWithSentence)
         try await Self.assertFits("identity", Prompts.identity, prompt, JobIdentityDraft.generationSchema)
         let session = LanguageModelSession(instructions: Prompts.identity)
         return try await session.respond(
@@ -244,7 +276,7 @@ public struct JobExtractor: Sendable {
     }
 
     private func runEligibility(source: String) async throws -> JobEligibilityDraft {
-        let prompt = Prompts.eligibilityPayload(source)
+        let prompt = Prompts.eligibilityPayload(source, lead: leadWithSentence)
         try await Self.assertFits("eligibility", Prompts.eligibility, prompt, JobEligibilityDraft.generationSchema)
         let session = LanguageModelSession(instructions: Prompts.eligibility)
         return try await session.respond(
@@ -255,7 +287,7 @@ public struct JobExtractor: Sendable {
     }
 
     private func runRequirements(source: String) async throws -> JobRequirementsDraft {
-        let prompt = Prompts.postingPayload(source)
+        let prompt = Prompts.postingPayload(source, lead: leadWithSentence)
         try await Self.assertFits("requirements", Prompts.requirements, prompt, JobRequirementsDraft.generationSchema)
         let session = LanguageModelSession(instructions: Prompts.requirements)
         return try await session.respond(
@@ -266,7 +298,7 @@ public struct JobExtractor: Sendable {
     }
 
     private func runRequirementPoints(source: String) async throws -> JobRequirementPointsDraft {
-        let prompt = Prompts.postingPayload(source)
+        let prompt = Prompts.postingPayload(source, lead: leadWithSentence)
         try await Self.assertFits("requirementPoints", Prompts.requirementPoints, prompt,
                                   JobRequirementPointsDraft.generationSchema)
         let session = LanguageModelSession(instructions: Prompts.requirementPoints)
