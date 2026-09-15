@@ -4,7 +4,22 @@
 **Konteks:** Apple Developer Institute for AIML challenge — Human-Centered AI, App Intents, Foundation Models, Tool Calling, Agentic Workflows
 **Tujuan sekunder:** portofolio AI engineering untuk industri
 
-**Profil pengguna yang menentukan desain:** WNI, hak kerja hanya di Indonesia, belum punya izin kerja negara lain. Mencari lowongan **remote yang menerima kandidat global tanpa perlu izin kerja negara asing**. Timezone overlap tidak masalah; region dan negara bebas. Visa sponsorship diterima kalau ditawarkan. Konsekuensinya: **kelayakan visa/izin kerja adalah filter paling utama, di atas skill match** — lowongan yang mensyaratkan izin kerja negara lain bernilai nol bagi pengguna betapapun cocok skill-nya, dan harus dibuang sebelum penilaian apa pun.
+**Profil pengguna yang menentukan desain:** WNI, hak kerja hanya di Indonesia, belum punya izin kerja negara lain. Mencari lowongan **remote yang menerima kandidat global tanpa perlu izin kerja negara asing**. Timezone overlap tidak masalah; region dan negara bebas. Visa sponsorship diterima kalau ditawarkan. Konsekuensinya: **kelayakan visa/izin kerja adalah informasi paling penting, ditampilkan paling awal** — lowongan yang mensyaratkan izin kerja negara lain bernilai nol bagi pengguna betapapun cocok skill-nya. Tapi aplikasi **tidak pernah membuang atau menyembunyikan** lowongan atas dasar bacaan itu: ia memberi tahu apa yang tertulis beserta kutipannya, dan pengguna yang memutuskan (lihat Keputusan 1).
+
+---
+
+## Keputusan yang mengubah brief ini
+
+Brief ini ditulis sebelum pengukuran. Keputusan di bawah diambil pengguna setelah melihat hasil ukur, dan menggantikan teks lama di bagian yang disebut. Bagian-bagian itu sudah diperbarui; daftar ini ada supaya perubahannya tidak terbaca seperti rencana awal.
+
+1. **Kelayakan memberi tahu, tidak menyaring** (2026-09-13; profil, §6, §12, §19). Pada 40 lowongan Set A, bacaan kelayakan model benar 13 kali. Empat lowongan Indeed dibaca "butuh izin kerja" karena kalimat *"You must create an Indeed account"*. Menyaring atas dasar bacaan itu akan menyembunyikan lowongan bagus. Tier `filteredOut` dan `needsReview` tidak lagi dihasilkan.
+2. **Dua kelas bukti, bukan empat** (Phase 3; §6). `strong` lawan `partial` tidak bisa dipertahankan: tidak ada baris resume yang menyatakan skill seseorang kuat atau sebagian. Kelas: `evidenced`, `notEvidenced`, dan `yourCall` (Keputusan 3).
+3. **Requirement dibaca sebagai poin utuh, dan poin yang tak bisa dicek kode diserahkan ke pengguna** (2026-09-13; §4, §6). Hanya nama teknologi menangkap 56% poin requirement Set A; nama + frasa per poin menangkap 85%. Poin tanpa nama teknologi atau konsep kosakata (mis. *"track record of scalable solutions"*) tidak dinilai model dan tidak pernah dihitung sebagai kekurangan: ditampilkan dengan passage terdekat sebagai `yourCall`.
+4. **Validator saran resume menahan lebih dari nama skill dan angka** (2026-09-13 s.d. 09-14; §16.2). Klaim kedudukan/kepemimpinan/skala yang tidak ada di bukti, tulisan ulang yang mengganti subjek baris, dan tulisan ulang yang menyerap baris lain, semuanya ditolak. Kasus nyata: bullet APD di Apple Academy @ Binus ditulis ulang menjadi proyek stress mahasiswa dari portfolio.
+5. **iPhone tidak meninjau atau mengekspor resume** (2026-09-15; §16.3, §18, §19). Menilai tulisan ulang butuh konteks dokumen utuh, yang tidak muat di layar ponsel. iPhone: tangkap, analisis, cocokkan dengan dokumen, kelayakan, pengingat, widget. Mac: tailoring dan export.
+6. **Tangkap dari layar screenshot lewat Share** (2026-09-15; §8, §19), sebagai jalan tambahan. Memilih screenshot dari Photos di dalam aplikasi tetap ada.
+7. **Pencarian lowongan lewat tombol, bukan berkala** (2026-09-14; §11). Kata kunci: AI/ML Engineer, Applied AI Engineer, Data Scientist / Data Analyst, dan yang berkaitan. Model hanya menganalisis lowongan yang dipilih pengguna.
+8. **Aplikasi Mac tidak di-sandbox** (2026-09-09; §16.3). Sandbox menyembunyikan mesin LaTeX yang terpasang (tectonic di `/opt/homebrew/bin`), dan export jatuh ke renderer bawaan. Pengguna memilih template LaTeX-nya sendiri. §0.4 tetap terjaga: tidak ada server, dan satu-satunya panggilan keluar adalah ke halaman lowongan publik dengan izin per-kejadian.
 
 ---
 
@@ -149,6 +164,11 @@ struct JobExtraction {
     let requiredSkills: [String]
     let preferredSkills: [String]
     let responsibilities: [String]
+    // Keputusan 3: poin requirement sebagai frasa pendek, satu per bullet, dengan kata-kata
+    // lowongan sendiri. Diekstrak di panggilan terpisah (konteks 4096 token), dicek terhadap
+    // teks lowongan, dan tidak ada yang "preferred" kecuali lowongan menyatakan preferensi.
+    let requiredPoints: [String]
+    let preferredPoints: [String]
     let applyURL: String?
 }
 ```
@@ -198,7 +218,7 @@ Catatan `fetchJobFeed`: klasifikasi kelayakan (§12) **tidak** dilakukan di dala
 @Generable
 struct SkillResult {
     let skill: String
-    let classification: SkillClassification  // strong, partial, gap, unknown
+    let classification: SkillClassification  // evidenced, notEvidenced, yourCall (Keputusan 2, 3)
     let evidenceIds: [String]
     let rationale: String
 }
@@ -210,27 +230,28 @@ Setelah model menghasilkan output, jalankan validator sebelum apa pun ditampilka
 
 ```
 untuk setiap result:
-    jika classification adalah .strong atau .partial:
-        jika evidenceIds kosong -> turunkan ke .unknown
-        jika ada evidenceId yang tidak cocok dengan Chunk yang benar-benar ada -> turunkan ke .unknown
-        jika tidak ada chunk rujukan yang mengandung skill tersebut (setelah normalisasi) -> turunkan ke .unknown
+    jika classification adalah .evidenced:
+        jika evidenceIds kosong -> turunkan ke .notEvidenced, catat alasannya
+        jika ada evidenceId yang tidak cocok dengan Chunk yang benar-benar ada -> turunkan, catat
+        jika tidak ada chunk rujukan yang mengandung skill tersebut atau istilah buktinya -> turunkan, catat
+    .yourCall tidak dilewatkan ke model dan tidak divalidasi: ia tidak membuat klaim
 ```
+
+`.notEvidenced` hasil penurunan dan `.notEvidenced` asli ditampilkan berbeda: yang pertama "tidak terkonfirmasi" (model mengira ada, tidak ada passage yang membuktikan), yang kedua "tidak ada di dokumen Anda". Hanya yang kedua pernyataan tentang pengguna.
 
 Catat setiap penurunan. Rasio penurunan itu sendiri adalah metrik — ia mengukur seberapa sering model mengklaim bukti yang tidak ada.
 
 **Tier kecocokan, bukan persentase.** Jangan hasilkan skor seperti "89%". Angka itu menyiratkan kalibrasi yang tidak bisa dibuktikan dan akan runtuh saat ditanya di interview.
 
-**Kelayakan diperiksa lebih dulu.** Sebelum tier apa pun dihitung, cek `eligibility` (§12). Kalau nilainya `needsWorkAuthorization`, atau `regionLocked` yang tidak mencakup Indonesia (lihat aturan region konkret di §12), hasilnya langsung `filteredOut` dan skill match tidak perlu dihitung sama sekali. Untuk pengguna ini, lowongan yang butuh izin kerja asing bernilai nol betapapun cocok skill-nya.
+**Kelayakan ditampilkan, tidak menyaring (Keputusan 1).** Bacaan `eligibility` (§12) dan kutipannya ditampilkan bersama hasil, tapi tidak pernah menghentikan penilaian skill dan tidak pernah menyembunyikan lowongan.
 
-Gunakan:
+Tier dihitung hanya dari requirement *required* yang bisa dicek kode:
 
-- `strongFit` — lolos kelayakan, semua required skill strong atau partial
-- `stretchFit` — lolos kelayakan, maksimal dua required skill berstatus gap
-- `notReady` — lolos kelayakan, lebih dari dua gap pada required skill
-- `needsReview` — lolos skill tapi `eligibility` bernilai `unclear`; tandai untuk pengguna cek manual, jangan buang diam-diam
-- `filteredOut` — kelayakan tidak kompatibel; pengecekan deterministik atas hasil klasifikasi LLM, disertai kutipan kalimat yang mendasarinya
+- `strongFit` — semua required yang bisa dicek berstatus `evidenced`
+- `stretchFit` — maksimal dua yang tidak terbukti (termasuk yang tidak terkonfirmasi)
+- `notReady` — lebih dari dua
 
-Selalu tampilkan alasannya bersama tier-nya. Untuk `filteredOut` dan `needsReview`, tampilkan kutipan dari `eligibilitySignals` supaya pengguna bisa menilai sendiri dan meng-override kalau LLM salah baca.
+`yourCall` tidak pernah masuk hitungan, dan disebut terpisah di alasan ("yours to judge"). Selalu tampilkan alasannya bersama tier-nya. Nama kasus `needsReview` dan `filteredOut` masih ada di kode tapi tidak dihasilkan.
 
 ---
 
@@ -298,10 +319,10 @@ Tiga lapis, berurutan: (a) saran resume per-kalimat dengan alasan dan bukti, dit
 *DoD:* Set C menunjukkan halusinasi nol; setiap saran punya alasan + bukti; tinjauan per-item tanpa tombol "terima semua"; export PDF nonaktif sampai semua saran ditinjau. **Fitur ini tidak dikorbankan.**
 
 **Phase 5 — integrasi Apple + REMINDER + WIDGET (bintang #2 + lulus challenge)**
-Prioritas berurutan: (a) **widget layar utama + `MarkAsAppliedIntent`** (§17) — App Intent inti yang **memenuhi syarat challenge secara bermakna**, jangan dikorbankan; (b) `ScheduleApplyReminderIntent` + pengingat apply ke Reminders via EventKit (§13) — **ini bintang #2, dilindungi**; (c) `AnalyzeJobPostingIntent` diekspos via Siri/Shortcuts (bonus, berguna karena butuh kecerdasan aplikasi); (d) dynamic profiles; (e) Core Spotlight dan input URL (§14) — opsional, boleh dipotong.
+Prioritas berurutan: (a) **widget layar utama + `MarkAsAppliedIntent`** (§17) — App Intent inti yang **memenuhi syarat challenge secara bermakna**, jangan dikorbankan; (b) `ScheduleApplyReminderIntent` + pengingat apply ke Reminders via EventKit (§13) — **ini bintang #2, dilindungi**; (c) **analisis dari layar screenshot lewat Share** ("Analyse with JobFit") dan `AnalyzeJobPostingIntent` via Shortcuts (Keputusan 6) — tambahan, bukan pengganti memilih dari Photos; (d) dynamic profiles; (e) Core Spotlight dan input URL (§14) — opsional, boleh dipotong.
 *DoD:* widget menampilkan lowongan belum-di-apply dan tombol "tandai sudah apply" berfungsi dari home screen; pengingat apply bisa dibuat (dengan konfirmasi §13) dari hasil analisis.
 
-**Fitur pendukung (fold in saat murah, bukan fase tersendiri):** feed ingestion (§11) dan filtering kelayakan visa. Kelayakan sudah jadi field ekstraksi sejak Phase 1, jadi ia otomatis tersedia sebagai filter tanpa fase khusus. Feed boleh ditambahkan kapan saja setelah Phase 2 kalau ada waktu.
+**Fitur pendukung (fold in saat murah, bukan fase tersendiri):** feed ingestion (§11) dan pembacaan kelayakan visa. Kelayakan sudah jadi field ekstraksi sejak Phase 1, dan ditampilkan sebagai informasi, bukan filter (Keputusan 1). Feed boleh ditambahkan kapan saja setelah Phase 2 kalau ada waktu.
 
 **Prioritas kalau waktu mepet:** lindungi tiga hal — (1) resume tailoring termasuk export PDF (Phase 4), (2) widget + satu App Intent untuk lulus challenge (Phase 5a), (3) reminder apply (Phase 5b). Eval yang paling penting untuk dijaga: **Set C (faktualitas resume / halusinasi nol)**, karena itu yang mengamankan fitur bintang. Yang dikorbankan lebih dulu: feed ingestion, Spotlight, input URL, intent tambahan, Handoff, dan elaborasi Set D kelayakan. Sistem yang terukur dan tidak lengkap lebih baik daripada sistem lengkap yang tidak terukur.
 
@@ -310,6 +331,8 @@ Prioritas berurutan: (a) **widget layar utama + `MarkAsAppliedIntent`** (§17) �
 ## 9. Aturan human-in-the-loop di UI
 
 - Saran resume ditampilkan sebagai **dokumen resume utuh dengan anotasi di margin** (model Google Docs, §16), bukan kartu kalimat terisolasi — pengguna selalu melihat konteks dokumen penuh. Tiap anotasi punya alasan dan tautan bukti. Terima, tolak, atau edit per item. Tidak ada tombol "terima semua".
+
+**Yang ditolak validator saran (Keputusan 4).** Satu saran ditolak utuh, tidak dilemahkan, kalau: tidak mengutip bukti; mengutip passage yang tidak ada; menambah nama teknologi atau angka yang tidak ada di bukti atau baris aslinya; menambah klaim kedudukan, kepemimpinan, atau skala (mis. *expert*, *led a team*, *scalable*) yang tidak ada di bukti atau baris aslinya; membahas hal lain dari baris aslinya (berbagi kurang dari 40% kata bermakna, diukur dua arah); menyerap sebagian besar isi baris lain; atau mengulang saran lain kata per kata. Set C mengukur halusinasi nama skill, dan laporannya juga mencantumkan setiap blokir jenis baru supaya blokir yang salah bisa dibaca manusia.
 - **Edit manual** diizinkan: pengguna boleh menulis ulang `finalText` sendiri. Bagian yang ditulis sendiri ditandai berbeda ("tidak diverifikasi otomatis") dari bagian yang punya bukti terverifikasi — supaya pengguna sadar mana yang sudah dicek sistem. Kalau pengguna menulis klaim baru sendiri, itu haknya sebagai manusia; validator tidak memblokirnya (validator hanya mencegah **AI** mengarang), tapi penanda visual tetap ada.
 - **Export PDF hanya aktif setelah semua saran ditinjau** — file final tidak bisa diunduh selagi masih ada saran `pending`. Ini menegakkan §0.5: dokumen final dibangun dari keputusan pengguna, bukan dari tebakan yang belum dilihat.
 - Field ekstraksi yang tidak pasti ditandai dan bisa dikoreksi pengguna. Koreksi disimpan dan dipakai sebagai data eval tambahan.
@@ -354,6 +377,8 @@ Gunakan hanya sumber yang menyediakan data terstruktur resmi. Tujuannya bukan me
 
 Tiap sumber adalah connector independen yang menormalisasi ke `JobExtraction` yang sama. Menambah sumber baru tidak boleh mengubah kode di hilir.
 
+**Cara dipicu (Keputusan 7):** tombol "Cari lowongan baru", bukan tugas berkala. Feed diambil, disaring murah dengan kata kunci pengguna (AI/ML Engineer, Applied AI Engineer, Data Scientist / Data Analyst, dan yang berkaitan), lalu ditampilkan sebagai daftar. Model hanya menganalisis lowongan yang dipilih pengguna: satu analisis butuh ~11 detik, jadi menganalisis semua hasil feed membuang waktu dan baterai. Lowongan tidak disaring berdasarkan kelayakan (Keputusan 1).
+
 ---
 
 ## 12. Klasifikasi kelayakan visa — fitur inti
@@ -375,8 +400,9 @@ enum WorkEligibility {
 - **Simpulkan dari makna seluruh deskripsi, bukan dari kata kunci.** Keramahan global sering tidak memakai kata "worldwide": "we hire anywhere", "open to international applicants", "we work with contractors around the world", "employer of record provided", atau daftar negara tim yang tersebar. Pembatasan sering tersembunyi jauh di badan teks: "must be authorized to work in the US", "eligibility to work in the EU required".
 - **Sinyal pembatas menang atas sinyal ramah.** Kalau sebuah posting menulis "remote worldwide" di judul tapi ada "US work authorization required" di deskripsi, hasilnya `needsWorkAuthorization`. Syarat izin kerja yang konkret selalu mengalahkan bahasa pemasaran yang ramah.
 - **Selalu simpan kutipan kalimat** yang mendasari klasifikasi ke `eligibilitySignals`. Ini memberi pengguna dasar untuk meng-override, dan memberimu data untuk mengaudit kesalahan model.
-- **Untuk pengguna ini** (`needsWorkAuthorization` = tidak berguna): `openWorldwide` dan `worldwideWithConstraints` lolos; `regionLocked` lolos hanya bila Indonesia tercakup; `needsWorkAuthorization` di-`filteredOut`; `unclear` masuk `needsReview`, tidak dibuang diam-diam.
-- **Aturan "Indonesia tercakup" untuk `regionLocked`:** anggap tercakup bila region yang disebut adalah salah satu dari — APAC, Asia-Pacific, Asia, Southeast Asia, SEA, ASEAN, "Asia timezones", atau menyebut Indonesia secara eksplisit. Anggap **tidak** tercakup bila region-nya EMEA, EU/Europe, Americas, US/North America, LATAM, UK, atau sejenisnya. Kalau region disebut tapi ambigu apakah Indonesia masuk, jatuhkan ke `unclear` (→ `needsReview`), jangan menebak lolos.
+- **Untuk pengguna ini, bacaan ditampilkan, bukan dipakai menyaring** (Keputusan 1). Aplikasi menampilkan satu kalimat biasa (mis. *"Hires only from US"*), kutipan kalimat aslinya, dan catatan bahwa bacaan ini sering salah sehingga kutipanlah yang dipegang. Kutipan tidak ditampilkan di bawah bacaan `unclear`, karena tidak ada yang didukungnya. Pengguna yang memutuskan layak dikejar atau tidak.
+- **Klaim kelayakan bukan temuan kalau tahapnya ditolak.** Kalau guardrail on-device menolak membaca bagian ini, tampilkan peringatan bahwa bagian izin kerja tidak pernah dibaca; jangan tampilkan sebagai "tidak ada syarat".
+- **Aturan "Indonesia tercakup" untuk `regionLocked`:** anggap tercakup bila region yang disebut adalah salah satu dari — APAC, Asia-Pacific, Asia, Southeast Asia, SEA, ASEAN, "Asia timezones", atau menyebut Indonesia secara eksplisit. Anggap **tidak** tercakup bila region-nya EMEA, EU/Europe, Americas, US/North America, LATAM, UK, atau sejenisnya. Kalau region disebut tapi ambigu apakah Indonesia masuk, jatuhkan ke `unclear`, jangan menebak lolos.
 - **Visa sponsorship** adalah kasus khusus yang bernilai bagi pengguna: kalau posting menawarkan sponsorship secara eksplisit, jangan buang walau ia menyebut lokasi tertentu — tandai `worldwideWithConstraints` dengan sinyal "sponsorship offered".
 
 **Kenapa ini bukan pengecekan deterministik:** justru karena sinyalnya tersirat, menipu, dan tersebar di seluruh teks, filter ini harus LLM yang membaca makna. Kalau bisa diselesaikan dengan `if "worldwide" in text.lower()`, ini bukan proyek AI. Set D di §7 ada khusus untuk membuktikan filter ini menang atas pendekatan kata kunci.
@@ -459,7 +485,8 @@ Aturan faktualitas yang halus tapi penting: validator bukti (§6, §0.1) mencega
 Setelah semua saran ditinjau, pengguna bisa export PDF. Pendekatan **B (aman)**, bukan menyusun ulang LaTeX dari nol:
 - Pengguna menyediakan resume LaTeX-nya sebagai **template** sekali (`ResumeTemplate`, §3).
 - Saat export, sistem hanya **mengganti isi teks** di slot yang sudah ada (mis. isi tiap `\resumeItem{...}`) dengan `finalText` yang sudah disetujui — **tanpa menyentuh sintaks/struktur LaTeX** di sekitarnya. Model tidak mengarang ulang dokumen; ia menyisipkan teks yang sudah disetujui ke struktur yang sudah ada.
-- Compile ke PDF via `pdflatex` (MacTeX/TinyTeX) sebagai proses eksternal — **hanya di macOS**. iOS tidak menjalankan proses command-line, jadi export PDF adalah fitur macOS. Ini konsisten dengan §18: iOS menangkap, macOS mengerjakan.
+- Compile ke PDF via mesin LaTeX yang terpasang (`tectonic`, `pdflatex`, `xelatex`, atau `lualatex`) sebagai proses eksternal — **hanya di macOS**. iOS tidak menjalankan proses command-line, jadi export PDF adalah fitur macOS. Tinjau resume juga hanya di macOS (Keputusan 5). Ini konsisten dengan §18: iOS menangkap, macOS mengerjakan.
+- Pengguna tanpa file `.tex` (resume PDF) mendapat template LaTeX bawaan; Mac tanpa mesin LaTeX jatuh ke renderer bawaan (Core Text), dengan keterangan di layar.
 - Kalau compile gagal (sintaks rusak), tampilkan error jujur dan jangan hasilkan PDF cacat diam-diam.
 
 Alasan pendekatan B: model on-device kecil (~3B) rawan merusak sintaks LaTeX yang kaku kalau menyusun dari nol — satu kurung hilang, dokumen gagal compile. Mengganti hanya isi teks jauh lebih aman dan tetap patuh §0.1.
@@ -486,7 +513,12 @@ Ini yang memenuhi syarat "custom App Intents" di challenge, dan sekaligus fitur 
 
 ## 18. Sinkron lintas perangkat (opsional, iCloud pribadi)
 
-Aplikasi menargetkan iOS dan macOS dari satu basis kode. **Kedua platform adalah aplikasi penuh** (lihat §17): keduanya bisa menambah lowongan, melihat analisis, menandai apply, dan meninjau resume — bukan iOS-terbatas atau macOS-terbatas. Pembagian alaminya soal kenyamanan, bukan kemampuan: **tangkap di iOS** (screenshot lowongan dari Instagram/LinkedIn di HP), **kerjakan di macOS** (review resume di layar besar; export PDF hanya di macOS karena butuh `pdflatex`). Sinkron menjembatani keduanya.
+Aplikasi menargetkan iOS dan macOS dari satu basis kode, dan validator yang sama berjalan di keduanya. Pembagiannya berdasarkan jenis pekerjaan (Keputusan 5):
+
+- **iPhone — tangkap dan putuskan.** Screenshot lowongan dari Instagram/LinkedIn (dari Photos di dalam aplikasi, atau Share langsung dari layar screenshot), analisis, cocokkan dengan dokumen, baca kelayakan, pengingat, widget.
+- **Mac — tulis.** Tinjau resume di dokumen utuh dan export PDF. Mac juga bisa menangkap dan menganalisis lowongan (tempel teks atau URL), karena kadang lowongan ditemukan di desktop.
+
+Sinkron menjembatani keduanya. Tanpa sinkron, alur iPhone tetap lengkap, tapi lowongan yang ditangkap di iPhone harus dianalisis ulang di Mac sebelum tailoring, dan dokumen harus ditambahkan di kedua perangkat. Jadi "opsional" di sini berarti **default mati dan dikontrol pengguna**, bukan tidak penting: untuk alur tangkap-di-iPhone-tulis-di-Mac, sinkron adalah jembatannya. Pengingat tidak butuh sinkron aplikasi ini: ia ditulis ke Reminders, yang sudah tersinkron lewat iCloud milik pengguna.
 
 **Mekanisme:** SwiftData + CloudKit private database. Data tersimpan di iCloud pribadi pengguna (terenkripsi, hanya pengguna yang akses), bukan server pihak ketiga. Bukan AirDrop (itu berbagi manual satu-kali, bukan sinkron) dan bukan iCloud Drive.
 
@@ -507,15 +539,16 @@ Bentuk layar sudah dirancang di Lo-Fi Prototype. Ini panduan struktur, bukan gay
 
 **iOS (aplikasi penuh, layar sempit):**
 - **Widget layar utama** (§17): daftar "belum di-apply" 2–3 baris, tiap baris nama + deadline + tombol "tandai selesai". Lowongan tanpa deadline ditandai "tanpa deadline", bukan tanggal karangan.
-- **Tambah lowongan:** area pilih beberapa screenshot + tombol "tempel teks" + "daftar publik". Catatan bahwa carousel panjang digabung otomatis.
-- **Hasil analisis:** judul + perusahaan + tier, kelayakan visa (badge), skill match ringkas (Kuat/Sebagian/Gap), tombol lanjut.
+- **Tambah lowongan:** area pilih beberapa screenshot + tombol "tempel teks" + "daftar publik". Catatan bahwa carousel panjang digabung otomatis. Jalan tambahan: Share dari layar screenshot → "Analyse with JobFit" (Keputusan 6).
+- **Hasil analisis:** judul + perusahaan; peringatan (lowongan sudah tutup, tahap yang ditolak guardrail, requirement yang dibuang karena tidak ada di lowongan); kelayakan sebagai kalimat + kutipan, bukan badge penyaring (Keputusan 1); ringkasan perbandingan dengan dokumen ("N requirements: X shown, Y not shown, Z yours to judge"); tombol Track.
+- **Tidak ada tinjau resume** (Keputusan 5). Hasil analisis diakhiri keterangan bahwa resume disesuaikan di Mac.
 - **Konfirmasi pengingat** (§13): pilihan H-3/H-1/manual, peringatan bila deadline tidak tertulis, tombol Pasang/Batal.
 
 **macOS (aplikasi penuh, layout desktop dengan sidebar):**
 - **Sidebar navigasi:** Semua lowongan · Tambah lowongan · Belum di-apply · Dokumen saya.
-- **Semua lowongan:** daftar dengan tier, status apply, deadline, aksi cepat (analisis / sesuaikan resume). Lowongan `filteredOut` ditampilkan memudar dengan alasan ("butuh izin kerja US").
+- **Semua lowongan:** daftar dengan tier, status apply, deadline, aksi cepat (analisis / sesuaikan resume). Tidak ada lowongan yang dimudarkan atau disembunyikan karena kelayakan; bacaan kelayakan tampil sebagai keterangan (Keputusan 1).
 - **Tambah lowongan:** drag-and-drop screenshot + tempel teks + daftar publik.
 - **Detail analisis:** breakdown skill dengan bukti per skill; kelayakan visa menampilkan kutipan kalimat pendukung (`eligibilitySignals`).
 - **Tinjau resume (§16.1):** tiga kolom — daftar lowongan | dokumen resume utuh (dengan highlight pada bagian bersaran) | anotasi di margin sejajar barisnya. Tiap anotasi: terima/tolak/edit. Status accepted (hijau), editedManual (aksen, "tidak diverifikasi"), rejected (merah, memudar), pending. Progress "N dari M ditinjau". Tombol Export PDF nonaktif sampai semua ditinjau.
 
-Prinsip lintas platform: satu basis kode, kedua platform aplikasi penuh (§18). Export PDF hanya macOS.
+Prinsip lintas platform: satu basis kode dan validator yang sama (§18). Tinjau resume dan export PDF hanya macOS (Keputusan 5).
