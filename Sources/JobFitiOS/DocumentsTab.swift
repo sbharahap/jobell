@@ -23,6 +23,8 @@ struct DocumentsTab: View {
                 } footer: {
                     Text("PDF, Word, rich text, Markdown or images. Slides need exporting to PDF first. Suggestions may only use facts these contain.")
                 }
+                Section("iCloud") { SyncSettingsView() }
+
                 Section("In your documents now") {
                     if model.indexedDocuments.isEmpty {
                         Text("Nothing yet.").foregroundStyle(.secondary)
@@ -36,6 +38,7 @@ struct DocumentsTab: View {
                 }
             }
             .navigationTitle("Documents")
+            .refreshable { model.refreshIndexCount() }
             .fileImporter(isPresented: $choosing, allowedContentTypes: types, allowsMultipleSelection: true) { result in
                 guard case .success(let urls) = result else { return }
                 Task { await model.indexDocuments(from: Self.localCopies(of: urls)) }

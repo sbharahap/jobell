@@ -30,7 +30,7 @@ public enum SyncSetting {
     /// Read once, when the store is first opened. Changing the setting takes effect the next time
     /// the app launches: turning a live store's mirror on or off underneath open contexts is how
     /// sync setups lose writes, and a restart is a small price for not doing that.
-    static var isActiveForThisProcess: Bool {
+    public static var isActiveForThisProcess: Bool {
         processMaySync(bundleIdentifier: Bundle.main.bundleIdentifier) && isRequested()
     }
 }

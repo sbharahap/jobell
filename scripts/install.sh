@@ -20,7 +20,9 @@ export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 # the app signed with a sandbox that project.yml had already turned off.
 xcodegen generate >/dev/null
 
-xcodebuild -project JobFit.xcodeproj -scheme JobFit -configuration Debug build \
+# -allowProvisioningUpdates: the iCloud entitlement needs a profile naming the CloudKit
+# container, and this lets the build fetch or renew it instead of failing to sign.
+xcodebuild -project JobFit.xcodeproj -scheme JobFit -configuration Debug -allowProvisioningUpdates build \
   | grep -E 'error:|warning: .*(deprecated|unused)|BUILD' || true
 
 BUILT=$(xcodebuild -project JobFit.xcodeproj -scheme JobFit -configuration Debug \

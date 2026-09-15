@@ -39,7 +39,11 @@ struct JobFitiOSApp: App {
                 model.refreshModelReadiness()
             }
             .onChange(of: phase) { _, now in
-                if now == .active { model.refreshModelReadiness() }
+                if now == .active {
+                    model.refreshModelReadiness()
+                    // Picks up what synced while the app was away, merged into single records.
+                    model.refreshIndexCount()
+                }
             }
         }
     }

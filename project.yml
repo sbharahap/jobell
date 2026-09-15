@@ -120,6 +120,13 @@ targets:
         # reach. The team prefix is part of the identifier (brief 17).
         com.apple.security.application-groups:
           - 2R786KVV88.group.com.sbharahap.JobFit
+        # iCloud sync (brief 18): the user's private CloudKit database, used only when they turn
+        # sync on. Push lets changes from the other device arrive without a relaunch.
+        com.apple.developer.icloud-container-identifiers:
+          - iCloud.com.sbharahap.JobFit
+        com.apple.developer.icloud-services:
+          - CloudKit
+        com.apple.developer.aps-environment: development
 
   # The iPhone widget: the same source and the same intent as the Mac's, in an iOS bundle.
   JobFitWidgetiOS:
@@ -156,10 +163,17 @@ targets:
   JobFitiOS:
     type: application
     platform: iOS
+    # Merged with the generated Info.plist. Remote notifications let CloudKit deliver the other
+    # device's changes while the app is in the background.
+    info:
+      path: Sources/JobFitiOS/Info.plist
+      properties:
+        UIBackgroundModes: [remote-notification]
     sources:
       - path: Sources/JobFitiOS
         excludes:
           - "*.entitlements"
+          - Info.plist
       - path: Sources/JobFitShared
     dependencies:
       - target: JobFitKit
@@ -190,3 +204,9 @@ targets:
       properties:
         com.apple.security.application-groups:
           - group.com.sbharahap.JobFit
+        # Same private CloudKit container as the Mac, so the two stores meet (brief 18).
+        com.apple.developer.icloud-container-identifiers:
+          - iCloud.com.sbharahap.JobFit
+        com.apple.developer.icloud-services:
+          - CloudKit
+        aps-environment: development

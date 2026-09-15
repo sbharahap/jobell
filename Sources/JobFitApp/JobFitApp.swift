@@ -33,5 +33,12 @@ struct JobFitApp: App {
             ResumeReviewScreen()
         }
         .defaultSize(width: 1180, height: 820)
+
+        // JobFit > Settings (Cmd-,), where macOS users look for it.
+        Settings {
+            Form { SyncSettingsView() }
+                .padding()
+                .frame(width: 460)
+        }
     }
 }

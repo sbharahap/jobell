@@ -244,6 +244,11 @@ final class ReviewModel {
 
     func refreshIndexCount() {
         guard let store = try? KnowledgeStore(url: KnowledgeStore.defaultURL()) else { return }
+        // Before counting, so a document indexed on two devices is not listed twice. Cheap on a
+        // store this size, and harmless when sync is off and there is nothing to merge.
+        if let merged = try? store.mergeDuplicates(), merged > 0 {
+            log.info("sync: merged \(merged, privacy: .public) duplicate rows")
+        }
         // Documents indexed before the app group existed live in the old location. Bringing
         // them over beats showing an empty screen and letting the user conclude nothing worked.
         let moved = store.importLegacyStoreIfEmpty()
