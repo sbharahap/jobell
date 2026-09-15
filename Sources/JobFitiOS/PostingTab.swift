@@ -10,6 +10,7 @@ struct PostingTab: View {
     /// Asked per fetch and cleared either way, so agreeing once never covers the next address
     /// (brief 0.4).
     @State private var pendingHost: String?
+    @State private var browsingFeeds = false
 
     var body: some View {
         NavigationStack {
@@ -24,6 +25,12 @@ struct PostingTab: View {
                 Section {
                     PhotosPicker(selection: $photos, matching: .images) {
                         Label("Read from screenshots", systemImage: "photo.on.rectangle")
+                    }
+                    Button { browsingFeeds = true } label: {
+                        Label("Find new postings", systemImage: "magnifyingglass")
+                    }
+                    if let source = model.feedSource, model.postingKind.hasPrefix("feed:") {
+                        Link("From \(source.source.name): view the listing", destination: source.url).font(.caption)
                     }
                     HStack {
                         TextField("https://…", text: $urlInput)
@@ -98,6 +105,13 @@ struct PostingTab: View {
             }
             .navigationTitle("Posting")
             .onChange(of: photos) { _, items in Task { await readScreenshots(items) } }
+            .sheet(isPresented: $browsingFeeds) {
+                NavigationStack {
+                    FeedListView(model: model) { browsingFeeds = false }
+                        .navigationTitle("New postings")
+                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { browsingFeeds = false } } }
+                }
+            }
             .alert("Fetch this posting?", isPresented: .constant(pendingHost != nil)) {
                 Button("Cancel", role: .cancel) { pendingHost = nil }
                 Button("Fetch") {

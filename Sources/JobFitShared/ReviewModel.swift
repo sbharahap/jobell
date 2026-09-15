@@ -55,6 +55,39 @@ final class ReviewModel {
     /// someone could take an unread posting for one that raised no objection (brief 12).
     var postingWarnings: [String] = []
     var lastResult: JobExtractor.Result?
+
+    // MARK: - Job boards (brief 11, decision 7)
+
+    var feedPostings: [FeedPosting] = []
+    var feedProblems: [String] = []
+    var isSearchingFeeds = false
+    /// The board a loaded posting came from, credited and linked back to wherever it is shown -
+    /// both Remote OK's and Remotive's terms require it.
+    var feedSource: FeedPosting?
+
+    func findPostings() async {
+        isSearchingFeeds = true
+        let outcome = await JobFeed.find()
+        feedPostings = outcome.postings
+        feedProblems = outcome.problems
+        isSearchingFeeds = false
+        log.info("feeds: \(outcome.postings.count, privacy: .public) matching, \(outcome.problems.count, privacy: .public) problems")
+    }
+
+    /// Puts a board's posting into the posting box. Not analysed yet: the user decides that.
+    func load(_ posting: FeedPosting) {
+        postingText = posting.postingText
+        postingKind = "feed:\(posting.source.rawValue)"
+        feedSource = posting
+        extraction = nil
+        lastResult = nil
+        postingWarnings = []
+        pointChecks = []
+        isTracked = false
+        reminderScheduled = false
+        reminderMessage = nil
+        postingMessage = "Loaded from \(posting.source.name). Analyse it when you are ready."
+    }
     /// Why the model cannot be used right now, shown before the user presses anything. Nil when it
     /// is ready. Re-read whenever the app returns to the foreground, since a download finishes
     /// while the app is in the background.

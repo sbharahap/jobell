@@ -92,6 +92,7 @@ private struct StartPanel: View {
     /// so approval never carries over to the next address (brief 0.4).
     @State private var pendingHost: String?
     @State private var pendingURL: String?
+    @State private var browsingFeeds = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -179,6 +180,7 @@ private struct StartPanel: View {
                     .fixedSize(horizontal: false, vertical: true)
 
                 HStack(spacing: 8) {
+                    Button("Find new postings…") { browsingFeeds = true }
                     Button("Screenshots...") { chooseScreenshots() }
                     TextField("https://...", text: $urlInput)
                         .textFieldStyle(.roundedBorder)
@@ -186,6 +188,9 @@ private struct StartPanel: View {
                         .disabled(urlInput.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
 
+                if let source = model.feedSource, model.postingKind.hasPrefix("feed:") {
+                    Link("From \(source.source.name): view the listing", destination: source.url).font(.caption)
+                }
                 TextEditor(text: $model.postingText)
                     .font(.body.monospaced())
                     .frame(height: 140)
@@ -320,6 +325,10 @@ private struct StartPanel: View {
         .padding(28)
         .frame(maxWidth: 620, alignment: .leading)
         .task { model.refreshIndexCount() }
+        .sheet(isPresented: $browsingFeeds) {
+            FeedListView(model: model) { browsingFeeds = false }
+                .frame(minWidth: 560, minHeight: 520)
+        }
         // Nothing reaches the Reminders app until this is answered. The alert states the exact
         // title, the exact time, and where it will appear, because a reminder the user did not
         // expect is one they have to go and delete themselves (brief 0.5).
