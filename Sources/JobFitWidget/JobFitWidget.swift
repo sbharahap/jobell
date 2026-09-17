@@ -69,10 +69,10 @@ struct UnappliedWidgetView: View {
                     Text(error).font(.caption2).foregroundStyle(.orange)
                 } else if entry.postings.isEmpty {
                     Text("Nothing waiting. Analyse a posting and tap Track to add one.")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.caption).foregroundStyle(Theme.inkSecondary)
                 } else {
                     ForEach(Array(shown.enumerated()), id: \.element.id) { index, posting in
-                        if index > 0 { Divider().padding(.vertical, 6) }
+                        if index > 0 { Rectangle().fill(Theme.ink.opacity(0.08)).frame(height: 1).padding(.vertical, 6) }
                         row(posting)
                     }
                 }
@@ -114,10 +114,10 @@ struct UnappliedWidgetView: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(posting.company.isEmpty ? posting.title : posting.company)
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(Theme.ink)
                     .lineLimit(1)
                 if !posting.company.isEmpty {
-                    Text(posting.title).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(posting.title).font(.caption).foregroundStyle(Theme.inkSecondary).lineLimit(1)
                 }
                 deadlineText(posting.deadline)
             }
@@ -140,11 +140,11 @@ struct UnappliedWidgetView: View {
         if let deadline {
             Text(deadline, style: .relative)
                 .font(.caption2.weight(.medium))
-                .foregroundStyle(deadline < Date().addingTimeInterval(86400 * 2) ? .orange : .secondary)
+                .foregroundStyle(deadline < Date().addingTimeInterval(86400 * 2) ? Color.orange : Theme.inkSecondary)
         } else {
             // Brief 13: a posting with no deadline says so. Inventing a date to make the
             // layout tidy would be inventing a fact.
-            Text("No deadline").font(.caption2).foregroundStyle(.secondary)
+            Text("No deadline").font(.caption2).foregroundStyle(Theme.inkSecondary)
         }
     }
 }
@@ -153,6 +153,9 @@ struct JobFitWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "JobFitUnapplied", provider: UnappliedProvider()) { entry in
             UnappliedWidgetView(entry: entry)
+                // The background is white whatever the system appearance, so the text has to be
+                // dark whatever it is too. In dark mode the rows were white on white.
+                .environment(\.colorScheme, .light)
         }
         .configurationDisplayName("JobFit")
         .description("Jobs you are tracking but have not applied to, soonest deadline first.")

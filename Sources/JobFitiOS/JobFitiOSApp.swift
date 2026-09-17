@@ -21,7 +21,9 @@ struct JobFitiOSApp: App {
             TabView(selection: $tab) {
                 Tab("Posting", systemImage: "doc.text.magnifyingglass", value: "posting") { PostingTab(model: model) }
                 Tab("Documents", systemImage: "folder", value: "documents") { DocumentsTab(model: model) }
-                Tab("Tracked", systemImage: "checklist", value: "tracked") { TrackedTab() }
+                Tab("Postings", systemImage: "list.bullet.rectangle", value: "postings") {
+                    PostingsTab(model: model) { tab = "posting" }
+                }
             }
             // Light always, by the user's choice, with JobFit blue as the tint.
             .preferredColorScheme(.light)
@@ -50,6 +52,7 @@ struct JobFitiOSApp: App {
                     model.refreshModelReadiness()
                     // Picks up what synced while the app was away, merged into single records.
                     model.refreshIndexCount()
+                    model.refreshSavedPostings()
                 }
             }
         }

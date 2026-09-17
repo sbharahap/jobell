@@ -21,7 +21,7 @@ struct SyncSettingsView: View {
                 .fixedSize(horizontal: false, vertical: true)
 
             VStack(alignment: .leading, spacing: 4) {
-                Label("Synced: your documents' text and passages, tracked postings and their analysis.", systemImage: "arrow.triangle.2.circlepath")
+                Label("Synced: your documents' text and passages, and the postings you analyse, with their text and analysis.", systemImage: "arrow.triangle.2.circlepath")
                 Label("Not synced: screenshots and your original files. Only the text read from them is stored.", systemImage: "photo")
                 Label("Stored in your private iCloud database, which only your Apple Account can read. No other server is involved.", systemImage: "lock")
             }

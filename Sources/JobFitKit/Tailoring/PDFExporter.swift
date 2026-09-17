@@ -106,10 +106,36 @@ public struct PDFExporter: Sendable {
             case "&", "%", "$", "#", "_", "{", "}": out += "\\" + String(character)
             case "~": out += "\\textasciitilde{}"
             case "^": out += "\\textasciicircum{}"
+            // Typographic punctuation the resume fonts have no glyph for under T1. The engine
+            // drops it with only a log line, so "project's" typed with a curly apostrophe came
+            // out as "projects".
+            case "\u{2019}": out += "'"
+            case "\u{2018}": out += "`"
+            case "\u{201C}": out += "``"
+            case "\u{201D}": out += "''"
+            case "\u{2013}": out += "--"
+            case "\u{2014}": out += "---"
+            case "\u{2026}": out += "\\ldots{}"
             default: out.append(character)
             }
         }
         return out
+    }
+
+    /// A resume class or style file sitting beside the template is part of the document, and
+    /// LaTeX looks for it next to the file it is compiling. Without copying it the compile fails
+    /// on line one with "File `resume.cls' not found", which is a confusing error for something
+    /// the user did supply.
+    static func copySupportFiles(of template: ResumeTemplate, into workingDirectory: URL) {
+        guard let templateDirectory = template.sourceDirectory else { return }
+        let siblings = (try? FileManager.default.contentsOfDirectory(
+            at: templateDirectory, includingPropertiesForKeys: nil)) ?? []
+        for file in siblings where ["cls", "sty", "bst"].contains(file.pathExtension.lowercased()) {
+            let target = workingDirectory.appendingPathComponent(file.lastPathComponent)
+            if !FileManager.default.fileExists(atPath: target.path) {
+                try? FileManager.default.copyItem(at: file, to: target)
+            }
+        }
     }
 
     public func export(
@@ -127,26 +153,19 @@ public struct PDFExporter: Sendable {
         }
         guard let engine = Self.locateEngine() else { throw ExportError.engineMissing }
 
-        let workingDirectory = destination.deletingLastPathComponent()
-        let name = destination.deletingPathExtension().lastPathComponent
+        // Compiled in a folder of its own, so only the PDF lands where the user chose. Compiling
+        // beside the destination left the .tex and .log there, and the PDF was easy to miss
+        // among them.
+        let workingDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("jobfit-export-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: workingDirectory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: workingDirectory) }
+        let name = "tailored"
         let texURL = workingDirectory.appendingPathComponent(name + ".tex")
         try render(template: template, suggestions: session.suggestions)
             .write(to: texURL, atomically: true, encoding: .utf8)
 
-        // A resume class or style file sitting beside the template is part of the document, and
-        // LaTeX looks for it next to the file it is compiling. Without copying it the compile
-        // fails on line one with "File `resume.cls' not found", which is a confusing error for
-        // something the user did supply.
-        if let templateDirectory = template.sourceDirectory {
-            let siblings = (try? FileManager.default.contentsOfDirectory(
-                at: templateDirectory, includingPropertiesForKeys: nil)) ?? []
-            for file in siblings where ["cls", "sty", "bst"].contains(file.pathExtension.lowercased()) {
-                let target = workingDirectory.appendingPathComponent(file.lastPathComponent)
-                if !FileManager.default.fileExists(atPath: target.path) {
-                    try? FileManager.default.copyItem(at: file, to: target)
-                }
-            }
-        }
+        Self.copySupportFiles(of: template, into: workingDirectory)
 
         let process = Process()
         process.executableURL = engine
@@ -168,7 +187,12 @@ public struct PDFExporter: Sendable {
                 .prefix(12).joined(separator: "\n")
             throw ExportError.compileFailed(log: relevant.isEmpty ? String(log.suffix(600)) : relevant)
         }
-        return pdfURL
+        // The save panel already asked before replacing a file of this name.
+        if FileManager.default.fileExists(atPath: destination.path) {
+            try FileManager.default.removeItem(at: destination)
+        }
+        try FileManager.default.moveItem(at: pdfURL, to: destination)
+        return destination
         #endif
     }
 }

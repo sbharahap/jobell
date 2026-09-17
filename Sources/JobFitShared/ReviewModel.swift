@@ -276,6 +276,20 @@ final class ReviewModel {
         }
     }
 
+    /// Takes a document and its passages out of the evidence. Suggestions already drafted keep
+    /// their citations until drafted again.
+    func removeDocument(_ document: IndexedDocument) {
+        do {
+            try KnowledgeStore(url: KnowledgeStore.defaultURL()).removeDocument(id: document.id)
+            indexMessage = "Removed \(document.filename)."
+        } catch {
+            indexMessage = "Could not remove \(document.filename): \(error.localizedDescription)"
+        }
+        passages = [:]
+        pointChecks = []
+        refreshIndexCount()
+    }
+
     func refreshIndexCount() {
         guard let store = try? KnowledgeStore(url: KnowledgeStore.defaultURL()) else { return }
         // Before counting, so a document indexed on two devices is not listed twice. Cheap on a
@@ -298,8 +312,9 @@ final class ReviewModel {
 
     /// Reads the posting, then fills the requirements box from what it found.
     ///
-    /// Saves nothing. Tracking is a separate press, so analysing a posting out of curiosity does
-    /// not put it on the user's list of things to apply to (brief 0.5).
+    /// Keeps the result in the posting history, so a posting read on the iPhone can be opened on
+    /// the Mac. It is not tracked: that stays a separate press, so analysing a posting out of
+    /// curiosity does not put it in the widget or on the list of things to apply to (brief 0.5).
     func analysePosting() async {
         let source = postingText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !source.isEmpty else { return }
@@ -316,6 +331,7 @@ final class ReviewModel {
             apply(result)
             // Kept so the share sheet can hand exactly this result to the app.
             lastResult = result
+            rememberPosting(result)
             stage = .setup
         } catch {
             log.error("analyse: failed: \(String(describing: error), privacy: .public)")
@@ -353,16 +369,108 @@ final class ReviewModel {
     }
 
     /// Loads a posting analysed in the share sheet, so the app does not analyse it a second time.
-    func adopt(_ capture: SharedCapture) {
+    func adopt(_ capture: SharedCapture, note: String = "Analysed from the share sheet.") {
         postingText = capture.postingText
         postingKind = capture.kind
+        feedSource = nil
         apply(capture.result)
         lastResult = capture.result
         isTracked = capture.tracked
+        let id = PostingCapture.identifier(forSource: capture.postingText.trimmingCharacters(in: .whitespacesAndNewlines))
+        reminderScheduled = (try? PostingStore.snapshot(id: id, at: KnowledgeStore.defaultURL()))?.reminderID != nil
+        reminderMessage = reminderScheduled ? "A reminder is already set for this posting." : nil
+        postingMessage = [postingMessage, note].compactMap { $0 }.joined(separator: " ")
+        refreshSavedPostings()
+        stage = .setup
+    }
+
+    // MARK: - Posting history
+
+    /// Every analysed posting on this device, and on the others once sync is on. Newest first.
+    var savedPostings: [PostingSnapshot] = []
+    /// The posting currently loaded, so the lists can mark it.
+    var openPostingID: String? {
+        let text = postingText.trimmingCharacters(in: .whitespacesAndNewlines)
+        return extraction == nil || text.isEmpty ? nil : PostingCapture.identifier(forSource: text)
+    }
+
+    func refreshSavedPostings() {
+        let url = KnowledgeStore.defaultURL()
+        if let store = try? KnowledgeStore(url: url), let merged = try? store.mergeDuplicates(), merged > 0 {
+            log.info("sync: merged \(merged, privacy: .public) duplicate rows")
+        }
+        savedPostings = (try? PostingStore.history(at: url)) ?? []
+    }
+
+    /// Clears the posting and anything drafted for it. The documents and the resume stay.
+    func newPosting() {
+        postingText = ""
+        postingKind = "paste"
+        feedSource = nil
+        extraction = nil
+        lastResult = nil
+        postingWarnings = []
+        postingMessage = nil
+        pointChecks = []
+        pointProgress = nil
+        isTracked = false
         reminderScheduled = false
         reminderMessage = nil
-        postingMessage = [postingMessage, "Analysed from the share sheet."].compactMap { $0 }.joined(separator: " ")
+        requirements = ""
+        session = TailoringSession(suggestions: [])
+        exportMessage = nil
         stage = .setup
+    }
+
+    /// Loads a saved posting with its analysis, without reading it again. Suggestions drafted
+    /// for the previous posting are cleared: they were aimed at it.
+    func openSaved(_ posting: PostingSnapshot) {
+        guard let capture = try? PostingStore.capture(id: posting.id, at: KnowledgeStore.defaultURL()) else {
+            postingMessage = "This posting was saved before JobFit kept the analysis, so there is nothing to open. Paste or share it again."
+            return
+        }
+        pointChecks = []
+        pointProgress = nil
+        postingMessage = nil
+        session = TailoringSession(suggestions: [])
+        exportMessage = nil
+        let from = posting.capturedOn.isEmpty ? "" : " on your \(posting.capturedOn)"
+        adopt(capture, note: "Opened from your postings, analysed\(from) \(posting.capturedAt.formatted(date: .abbreviated, time: .shortened)).")
+    }
+
+    func deleteSaved(_ posting: PostingSnapshot) {
+        do {
+            try PostingStore.delete(id: posting.id, at: KnowledgeStore.defaultURL())
+            if openPostingID == posting.id { isTracked = false }
+        } catch {
+            postingMessage = "Could not remove the posting: \(error.localizedDescription)"
+        }
+        refreshSavedPostings()
+    }
+
+    func markApplied(_ posting: PostingSnapshot) {
+        do {
+            try PostingStore.markApplied(id: posting.id, at: KnowledgeStore.defaultURL())
+        } catch {
+            postingMessage = "Could not mark it applied: \(error.localizedDescription)"
+        }
+        refreshSavedPostings()
+    }
+
+    /// Saves the analysis untracked. Tracking already given to this posting is kept.
+    private func rememberPosting(_ result: JobExtractor.Result) {
+        let text = postingText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let record = PostingCapture.record(
+            from: result.extraction, source: text, sourceKind: postingKind,
+            refusedStages: result.refusedStages)
+        let url = KnowledgeStore.defaultURL()
+        do {
+            try PostingStore.remember(record, at: url)
+            isTracked = (try PostingStore.snapshot(id: record.id, at: url))?.isTracked ?? false
+        } catch {
+            log.error("history: could not save: \(String(describing: error), privacy: .public)")
+        }
+        refreshSavedPostings()
     }
 
     /// Names what was found and, just as plainly, what was not.
@@ -548,7 +656,8 @@ final class ReviewModel {
         let record = PostingCapture.record(
             from: extraction,
             source: postingText.trimmingCharacters(in: .whitespacesAndNewlines),
-            sourceKind: postingKind)
+            sourceKind: postingKind,
+            refusedStages: lastResult?.refusedStages ?? [])
         do {
             try PostingStore.track(record, at: KnowledgeStore.defaultURL())
             isTracked = true
@@ -558,6 +667,7 @@ final class ReviewModel {
         } catch {
             postingMessage = "Could not save the posting: \(error.localizedDescription)"
         }
+        refreshSavedPostings()
     }
 
     /// Reads a posting out of screenshots, using the same OCR path the eval set measures.
@@ -616,44 +726,53 @@ final class ReviewModel {
         session.suggestions[index].apply(status, manualText: manualText)
     }
 
-    func exportPDF(to url: URL) {
+    var isExporting = false
+    var exportFailed = false
+
+    /// Builds the PDF off the main thread, since a LaTeX compile takes seconds and the window
+    /// froze while it ran. Returns the file written, so the caller can show it.
+    func exportPDF(to url: URL) async -> URL? {
+        guard let previewDocument else { return nil }
+        isExporting = true
+        exportMessage = "Typesetting your resume…"
+        exportFailed = false
+        defer { isExporting = false }
+        let route = exportRoute
+        let template = latexTemplate
+        let session = session
         do {
-            // Only reviewed suggestions reach a template, and a rejected one carries the
-            // original line, so nothing unapproved can be substituted in.
-            switch exportRoute {
-            case .ownTemplate:
-                if let template = latexTemplate {
-                    let written = try PDFExporter().export(
-                        template: template, session: session, to: url)
-                    exportMessage = "Saved to \(written.lastPathComponent) from your LaTeX template."
-                    return
-                }
-            case .builtInTemplate:
-                if let previewDocument {
-                    let template = ResumeTemplate(
-                        id: "builtin",
-                        rawSource: BuiltInLaTeXTemplate.document(from: previewDocument))
+            let written = try await Task.detached { () throws -> URL in
+                // Only reviewed suggestions reach a template, and a rejected one carries the
+                // original line, so nothing unapproved can be substituted in.
+                switch route {
+                case .ownTemplate:
+                    if let template {
+                        return try PDFExporter().export(template: template, session: session, to: url)
+                    }
+                case .builtInTemplate:
+                    let builtIn = ResumeTemplate(
+                        id: "builtin", rawSource: BuiltInLaTeXTemplate.document(from: previewDocument))
                     // The document already carries the approved text, so the session passed here
-                    // is empty: substituting again would be a second, unnecessary chance to
-                    // put a line in the wrong place.
-                    let written = try PDFExporter().export(
-                        template: template,
-                        session: TailoringSession(suggestions: []),
-                        to: url)
-                    exportMessage = "Saved to \(written.lastPathComponent)."
-                    return
+                    // is empty: substituting again would be a second, unnecessary chance to put a
+                    // line in the wrong place.
+                    return try PDFExporter().export(
+                        template: builtIn, session: TailoringSession(suggestions: []), to: url)
+                case .nativeBecauseNoEngine:
+                    break
                 }
-            case .nativeBecauseNoEngine:
-                break
-            }
-            guard let previewDocument else { return }
-            let data = try ResumePDFRenderer(maxPages: 2).render(previewDocument)
-            try data.write(to: url)
-            exportMessage = "Saved to \(url.lastPathComponent)."
+                try ResumePDFRenderer(maxPages: 2).render(previewDocument).write(to: url)
+                return url
+            }.value
+            exportMessage = route == .ownTemplate
+                ? "Saved \(written.lastPathComponent) from your LaTeX template."
+                : "Saved \(written.lastPathComponent)."
+            return written
         } catch {
             // Brief 16.3: a failed compile says what went wrong rather than leaving a broken
             // or missing file with no explanation.
             exportMessage = error.localizedDescription
+            exportFailed = true
+            return nil
         }
     }
 }

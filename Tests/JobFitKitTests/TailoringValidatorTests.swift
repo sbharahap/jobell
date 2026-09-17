@@ -231,6 +231,14 @@ struct ResumeTemplateTests {
         #expect(PDFExporter.escapeForLaTeX("C_index") == "C\\_index")
     }
 
+    /// Under T1 fonts the engine drops a curly apostrophe with only a log line, so the exported
+    /// resume said "projects" where the preview said "project's".
+    @Test("typographic punctuation becomes its LaTeX spelling")
+    func typographicPunctuation() {
+        #expect(PDFExporter.escapeForLaTeX("project\u{2019}s") == "project's")
+        #expect(PDFExporter.escapeForLaTeX("2024 \u{2013} 2025") == "2024 -- 2025")
+    }
+
     /// Editing front to back invalidates every later range. Back to front keeps them valid.
     @Test("multiple substitutions do not shift each other")
     func multipleSubstitutions() {
@@ -886,12 +894,7 @@ struct LaTeXExportTests {
             rawSource: "\\documentclass{resume}\n\\begin{document}\n\\item Something.\n\\end{document}",
             sourceDirectory: templateDirectory)
 
-        // Compiling needs an engine, which a machine running the tests may not have. The copy
-        // itself is what this checks, so a missing engine is not a failure of it.
-        _ = try? PDFExporter().export(
-            template: template,
-            session: TailoringSession(suggestions: []),
-            to: output.appendingPathComponent("r.pdf"))
+        PDFExporter.copySupportFiles(of: template, into: output)
 
         let copied = FileManager.default.fileExists(
             atPath: output.appendingPathComponent("resume.cls").path)

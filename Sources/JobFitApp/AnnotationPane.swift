@@ -60,7 +60,10 @@ struct AnnotationPane: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             if let message = model.exportMessage {
-                Label(message, systemImage: "checkmark.circle.fill").font(.callout).foregroundStyle(.green)
+                Label(message, systemImage: model.exportFailed ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+                    .font(.callout)
+                    .foregroundStyle(model.exportFailed ? Color.orange : model.isExporting ? Color.secondary : Color.green)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(.bottom, 2)

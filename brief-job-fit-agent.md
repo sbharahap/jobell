@@ -20,6 +20,7 @@ Brief ini ditulis sebelum pengukuran. Keputusan di bawah diambil pengguna setela
 6. **Tangkap dari layar screenshot lewat Share** (2026-09-15; §8, §19), sebagai jalan tambahan. Memilih screenshot dari Photos di dalam aplikasi tetap ada.
 7. **Pencarian lowongan lewat tombol, bukan berkala** (2026-09-14; §11). Kata kunci: AI/ML Engineer, Applied AI Engineer, Data Scientist / Data Analyst, dan yang berkaitan. Model hanya menganalisis lowongan yang dipilih pengguna.
 8. **Aplikasi Mac tidak di-sandbox** (2026-09-09; §16.3). Sandbox menyembunyikan mesin LaTeX yang terpasang (tectonic di `/opt/homebrew/bin`), dan export jatuh ke renderer bawaan. Pengguna memilih template LaTeX-nya sendiri. §0.4 tetap terjaga: tidak ada server, dan satu-satunya panggilan keluar adalah ke halaman lowongan publik dengan izin per-kejadian.
+9. **Setiap lowongan yang dianalisis disimpan sebagai riwayat** (2026-09-17; §17, §18). Teks lowongan dan hasil analisisnya disimpan, supaya lowongan yang dibaca di iPhone bisa dibuka di Mac tanpa dianalisis ulang. Track tetap tombol terpisah: hanya lowongan yang di-track yang masuk widget dan bisa diberi reminder. Riwayat bisa dihapus per lowongan, dan dokumen bisa dihapus dari knowledge base.
 
 ---
 

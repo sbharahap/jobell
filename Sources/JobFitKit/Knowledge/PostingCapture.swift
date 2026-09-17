@@ -30,7 +30,8 @@ public enum PostingCapture {
     /// - Parameter sourceKind: how the posting arrived - "paste", "screenshot" or "url" - kept so
     ///   a surprising record can be traced back to the path that produced it.
     public static func record(
-        from extraction: JobExtraction, source: String, sourceKind: String
+        from extraction: JobExtraction, source: String, sourceKind: String,
+        refusedStages: [String] = []
     ) -> StoredJobPosting {
         StoredJobPosting(
             id: identifier(forSource: source),
@@ -39,6 +40,32 @@ public enum PostingCapture {
             company: extraction.company ?? "",
             applyDeadline: extraction.applyDeadline,
             applyURL: extraction.applyURL,
-            eligibilityOutcome: extraction.eligibilityDecision.outcome.rawValue)
+            eligibilityOutcome: extraction.eligibilityDecision.outcome.rawValue,
+            postingText: source,
+            analysis: try? JSONEncoder().encode(StoredAnalysis(extraction: extraction, refusedStages: refusedStages)),
+            capturedOn: thisDevice)
+    }
+
+    #if os(macOS)
+    public static let thisDevice = "Mac"
+    #else
+    public static let thisDevice = "iPhone"
+    #endif
+
+    struct StoredAnalysis: Codable {
+        let extraction: JobExtraction
+        let refusedStages: [String]
+    }
+
+    /// The saved posting as the app loads it. nil when the row predates stored analyses: there is
+    /// then nothing to show but a title, and reading it again needs text that was never kept.
+    static func capture(from posting: StoredJobPosting, appliedOrTracked tracked: Bool) -> SharedCapture? {
+        guard let data = posting.analysis,
+              let stored = try? JSONDecoder().decode(StoredAnalysis.self, from: data)
+        else { return nil }
+        return SharedCapture(
+            postingText: posting.postingText, kind: posting.source,
+            extraction: stored.extraction, refusedStages: stored.refusedStages,
+            tracked: tracked, sharedAt: posting.capturedAt)
     }
 }

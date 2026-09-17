@@ -33,6 +33,19 @@ public final class StoredJobPosting {
     /// being opened (brief 17).
     public var appliedAt: Date?
 
+    /// Whether the user pressed Track. Every analysed posting is kept, so one read on the iPhone
+    /// can be opened on the Mac, but only a tracked one reaches the widget and its reminders.
+    /// True by default because every row written before this field existed was tracked.
+    public var isTracked: Bool = true
+
+    /// The posting's own text and the analysis of it, so opening it later, on either device,
+    /// shows the same result without reading it again.
+    public var postingText: String = ""
+    public var analysis: Data?
+
+    /// "iPhone" or "Mac": where the posting was captured, so a synced list says which it came from.
+    public var capturedOn: String = ""
+
     public init(
         id: String,
         source: String,
@@ -44,7 +57,11 @@ public final class StoredJobPosting {
         eligibilityOutcome: String,
         tier: String? = nil,
         appliedAt: Date? = nil,
-        reminderID: String? = nil
+        reminderID: String? = nil,
+        isTracked: Bool = true,
+        postingText: String = "",
+        analysis: Data? = nil,
+        capturedOn: String = ""
     ) {
         self.id = id
         self.source = source
@@ -57,6 +74,10 @@ public final class StoredJobPosting {
         self.tier = tier
         self.appliedAt = appliedAt
         self.reminderID = reminderID
+        self.isTracked = isTracked
+        self.postingText = postingText
+        self.analysis = analysis
+        self.capturedOn = capturedOn
     }
 
     /// The deadline as a date, or nil when the posting states none.

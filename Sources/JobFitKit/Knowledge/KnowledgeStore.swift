@@ -104,7 +104,7 @@ public final class KnowledgeStore {
     /// deadline. This is exactly the widget's list (brief 17).
     public func unappliedPostings() throws -> [StoredJobPosting] {
         let all = try context.fetch(FetchDescriptor<StoredJobPosting>(
-            predicate: #Predicate { $0.appliedAt == nil }))
+            predicate: #Predicate { $0.appliedAt == nil && $0.isTracked }))
         return all.sorted { left, right in
             switch (left.deadlineDate, right.deadlineDate) {
             case let (l?, r?): return l < r
@@ -153,6 +153,11 @@ public final class KnowledgeStore {
             let keep = copies.max { ($0.appliedAt == nil ? 0 : 1, $0.capturedAt) < ($1.appliedAt == nil ? 0 : 1, $1.capturedAt) }!
             keep.appliedAt = copies.compactMap(\.appliedAt).min()
             keep.reminderID = keep.reminderID ?? copies.compactMap(\.reminderID).first
+            keep.isTracked = copies.contains(where: \.isTracked)
+            if keep.analysis == nil, let analysed = copies.first(where: { $0.analysis != nil }) {
+                keep.analysis = analysed.analysis
+                keep.postingText = analysed.postingText
+            }
             for copy in copies where copy !== keep { context.delete(copy); removed += 1 }
         }
 

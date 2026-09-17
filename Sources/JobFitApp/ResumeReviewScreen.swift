@@ -1,9 +1,11 @@
+import CoreData
 import SwiftUI
 import UniformTypeIdentifiers
 import JobFitKit
 
-/// The review screen from brief 16.1 and 19: the whole resume in the middle, suggestions as
-/// cards down the right in the order they appear in the document.
+/// The Mac window: saved postings down the left, and on the right either the setup steps or the
+/// review screen from brief 16.1 and 19 - the whole resume in the middle, suggestions as cards
+/// down the right in the order they appear in the document.
 ///
 /// Showing the full document rather than a stack of loose sentence cards is the point. The user
 /// is deciding what their resume will say, and that judgement needs the surrounding text.
@@ -11,25 +13,61 @@ struct ResumeReviewScreen: View {
     @State private var model = ReviewModel()
     @State private var editing: String?
     @State private var editText = ""
+    /// A posting the user picked while suggestions for another were under review.
+    @State private var pendingOpen: PostingSnapshot?
 
     var body: some View {
-        NavigationStack {
+        NavigationSplitView {
+            PostingsSidebar(model: model, open: open)
+                .navigationSplitViewColumnWidth(min: 220, ideal: 270, max: 360)
+        } detail: {
             Group {
                 switch model.stage {
                 case .setup:
-                    ScrollView { StartPanel(model: model) }
+                    SetupPage(model: model)
                 case .working(let message):
                     WorkingPanel(message: message)
+                        .background(Theme.canvas)
                 case .failed(let message):
                     FailurePanel(message: message) { model.stage = .setup }
+                        .background(Theme.canvas)
                 case .reviewing:
                     reviewLayout
                 }
             }
-            .navigationTitle("Tailor resume")
+            .navigationTitle(isReviewing ? "Review suggestions" : "Tailor resume")
             .toolbar { toolbar }
         }
-        .frame(minWidth: 900, minHeight: 600)
+        .frame(minWidth: 1000, minHeight: 640)
+        .task { model.refreshSavedPostings() }
+        // Postings from the iPhone arrive while the window is open, through sync.
+        .onReceive(NotificationCenter.default.publisher(for: .NSPersistentStoreRemoteChange).receive(on: RunLoop.main)) { _ in
+            model.refreshSavedPostings()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            model.refreshSavedPostings()
+        }
+        .alert("Open another posting?", isPresented: .constant(pendingOpen != nil)) {
+            Button("Keep reviewing", role: .cancel) { pendingOpen = nil }
+            Button("Open") {
+                if let posting = pendingOpen { model.openSaved(posting) }
+                pendingOpen = nil
+            }
+        } message: {
+            Text("The suggestions you are reviewing were drafted for the current posting, and your decisions on them are not kept.")
+        }
+    }
+
+    private var isReviewing: Bool {
+        if case .reviewing = model.stage { return true } else { return false }
+    }
+
+    private func open(_ posting: PostingSnapshot) {
+        if isReviewing, model.totalCount > 0 {
+            pendingOpen = posting
+        } else {
+            model.openSaved(posting)
+        }
     }
 
     private var reviewLayout: some View {
@@ -44,11 +82,17 @@ struct ResumeReviewScreen: View {
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .navigation) {
-            if case .reviewing = model.stage {
+            if isReviewing {
                 Button {
                     model.stage = .setup
                 } label: {
                     Label("Back to setup", systemImage: "chevron.left")
+                }
+            } else if model.totalCount > 0, case .setup = model.stage {
+                Button {
+                    model.stage = .reviewing
+                } label: {
+                    Label("Back to suggestions", systemImage: "chevron.right")
                 }
             }
         }
@@ -67,7 +111,7 @@ struct ResumeReviewScreen: View {
             }
             // Brief 16.2: locked until every suggestion has been decided. Disabled rather than
             // hidden, so the reason for the lock is visible.
-            .disabled(!model.canExport)
+            .disabled(!model.canExport || model.isExporting)
             .help(model.canExport
                   ? "Save the tailored resume"
                   : "\(model.totalCount - model.reviewedCount) suggestions still need a decision")
@@ -79,13 +123,158 @@ struct ResumeReviewScreen: View {
         panel.nameFieldStringValue = "resume-tailored.pdf"
         panel.allowedContentTypes = [.pdf]
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        model.exportPDF(to: url)
+        Task {
+            // Shown in Finder, so the file is found at once rather than looked for.
+            if let written = await model.exportPDF(to: url) {
+                NSWorkspace.shared.activateFileViewerSelecting([written])
+            }
+        }
     }
 }
 
-// MARK: - Start
+// MARK: - Postings
 
-private struct StartPanel: View {
+/// Every analysed posting, from this Mac and, with sync on, from the iPhone.
+private struct PostingsSidebar: View {
+    @Bindable var model: ReviewModel
+    let open: (PostingSnapshot) -> Void
+    @State private var pendingDelete: PostingSnapshot?
+
+    private var toApply: [PostingSnapshot] { model.savedPostings.filter { $0.isTracked && $0.appliedAt == nil } }
+    private var analysed: [PostingSnapshot] { model.savedPostings.filter { !$0.isTracked && $0.appliedAt == nil } }
+    private var applied: [PostingSnapshot] { model.savedPostings.filter { $0.appliedAt != nil } }
+
+    var body: some View {
+        List(selection: Binding(
+            get: { model.openPostingID },
+            set: { id in
+                if let posting = model.savedPostings.first(where: { $0.id == id }) { open(posting) }
+            })
+        ) {
+            Button {
+                model.newPosting()
+            } label: {
+                Label("New posting", systemImage: "square.and.pencil")
+            }
+            .buttonStyle(.borderless)
+            .foregroundStyle(Theme.brand)
+            .padding(.vertical, 2)
+
+            if model.savedPostings.isEmpty {
+                Text("Postings you analyse, here or on your iPhone, are kept here.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+            section("To apply", toApply)
+            section("Analysed", analysed)
+            section("Applied", applied)
+        }
+        .listStyle(.sidebar)
+        .safeAreaInset(edge: .bottom) { syncNote }
+        .confirmationDialog(
+            "Remove \(pendingDelete.map(name) ?? "this posting") from your postings?",
+            isPresented: .constant(pendingDelete != nil)
+        ) {
+            Button("Remove", role: .destructive) {
+                if let posting = pendingDelete { model.deleteSaved(posting) }
+                pendingDelete = nil
+            }
+            Button("Cancel", role: .cancel) { pendingDelete = nil }
+        } message: {
+            Text("A reminder already in your Reminders app stays there. With iCloud sync on, the posting is removed from your other devices too.")
+        }
+    }
+
+    @ViewBuilder
+    private func section(_ title: String, _ postings: [PostingSnapshot]) -> some View {
+        if !postings.isEmpty {
+            Section(title) {
+                ForEach(postings) { posting in
+                    PostingRow(posting: posting)
+                        .tag(posting.id)
+                        .contextMenu {
+                            if posting.isTracked, posting.appliedAt == nil {
+                                Button("Mark as applied") { model.markApplied(posting) }
+                            }
+                            Button("Remove from postings", role: .destructive) { pendingDelete = posting }
+                        }
+                }
+            }
+        }
+    }
+
+    private func name(_ posting: PostingSnapshot) -> String {
+        posting.company.isEmpty ? (posting.title.isEmpty ? "this posting" : posting.title) : posting.company
+    }
+
+    /// Says where iPhone postings come from, because without sync they never arrive and nothing
+    /// else on screen would say why.
+    private var syncNote: some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: SyncSetting.isActiveForThisProcess ? "checkmark.icloud" : "icloud.slash")
+                .foregroundStyle(SyncSetting.isActiveForThisProcess ? Theme.brand : .secondary)
+            VStack(alignment: .leading, spacing: 4) {
+                if SyncSetting.isActiveForThisProcess {
+                    Text("iCloud sync is on. Postings from your iPhone appear here once it syncs.")
+                } else {
+                    Text("iCloud sync is off, so postings from your iPhone do not appear here.")
+                    SettingsLink { Text("Turn it on in Settings") }
+                        .buttonStyle(.link)
+                }
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.bar)
+    }
+}
+
+private struct PostingRow: View {
+    let posting: PostingSnapshot
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: posting.capturedOn == "iPhone" ? "iphone" : "laptopcomputer")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .frame(width: 14)
+                .padding(.top, 3)
+                .help(posting.capturedOn.isEmpty ? "" : "Analysed on your \(posting.capturedOn)")
+            VStack(alignment: .leading, spacing: 1) {
+                Text(posting.company.isEmpty ? (posting.title.isEmpty ? "Untitled posting" : posting.title) : posting.company)
+                    .font(.body.weight(.semibold))
+                    .lineLimit(1)
+                if !posting.company.isEmpty, !posting.title.isEmpty {
+                    Text(posting.title).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+                detail
+            }
+        }
+        .padding(.vertical, 2)
+        .opacity(posting.canOpen ? 1 : 0.55)
+    }
+
+    @ViewBuilder
+    private var detail: some View {
+        if let applied = posting.appliedAt {
+            Text("Applied \(applied.formatted(date: .abbreviated, time: .omitted))")
+                .font(.caption2).foregroundStyle(.green)
+        } else if let deadline = posting.deadline {
+            Text("Closes \(deadline.formatted(date: .abbreviated, time: .omitted))")
+                .font(.caption2)
+                .foregroundStyle(deadline < Date().addingTimeInterval(86_400 * 2) ? .orange : .secondary)
+        } else {
+            Text(posting.capturedAt.formatted(date: .abbreviated, time: .omitted))
+                .font(.caption2).foregroundStyle(.tertiary)
+        }
+    }
+}
+
+// MARK: - Setup
+
+private struct SetupPage: View {
     @Bindable var model: ReviewModel
     @State private var urlInput = ""
     /// Set while the user is being asked to approve one fetch, to one host. Cleared either way,
@@ -93,237 +282,23 @@ private struct StartPanel: View {
     @State private var pendingHost: String?
     @State private var pendingURL: String?
     @State private var browsingFeeds = false
+    @State private var pendingRemoval: ReviewModel.IndexedDocument?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("Tailor your resume to a posting")
-                .font(.title2.weight(.semibold))
-            Text("Your resume file is never changed. Suggestions live here until you accept or edit them, and the finished document is only built when you export.")
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-
-            // Step one, and the app cannot do anything without it: every suggestion must cite
-            // evidence from the user's own documents (brief 0.2).
-            GroupBox {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("1. Your documents")
-                        .font(.headline)
-                    Text("Resume, portfolio, project write-ups, transcripts. PDF, Word, rich text, Markdown or images, several at a time; slides need exporting to PDF first. Suggestions may only use facts these contain.")
-                        .font(.caption).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    HStack {
-                        Button("Add documents…") { chooseDocuments() }
-                        if model.indexedChunks > 0 {
-                            Label("\(model.indexedChunks) passages ready", systemImage: "checkmark.circle")
-                                .font(.caption).foregroundStyle(.green)
-                        }
-                    }
-                    if let message = model.indexMessage {
-                        Text(message).font(.caption).foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    if !model.indexedDocuments.isEmpty {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("In your documents now")
-                                .font(.caption.weight(.semibold))
-                            ForEach(model.indexedDocuments) { document in
-                                HStack(spacing: 6) {
-                                    Image(systemName: "doc.text").foregroundStyle(.secondary)
-                                    Text(document.filename).lineLimit(1).truncationMode(.middle)
-                                    Text("\(document.kind), \(document.passages) passages")
-                                        .foregroundStyle(.secondary)
-                                }
-                                .font(.caption)
-                            }
-                        }
-                        .padding(.top, 2)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(6)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                hero
+                documentsStep
+                resumeStep
+                postingStep
+                requirementsStep
             }
-
-            Text("2. The resume to tailor")
-                .font(.headline)
-            Button("Choose resume file…") { chooseTemplate() }
-            Text("PDF, LaTeX, Markdown or plain text. A .tex file keeps your own layout exactly; anything else is typeset with a built-in template.")
-                .font(.caption).foregroundStyle(.secondary)
-
-            if let summary = model.sourceSummary {
-                Label(summary, systemImage: "doc.text.magnifyingglass")
-                    .font(.caption).foregroundStyle(.secondary)
-                Label(model.exportRouteDescription, systemImage: "square.and.arrow.down")
-                    .font(.caption)
-                    .foregroundStyle(model.exportRoute == .nativeBecauseNoEngine ? .orange : .secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            if !model.sourceWarnings.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
-                    ForEach(model.sourceWarnings, id: \.self) { warning in
-                        Label(warning, systemImage: "exclamationmark.triangle")
-                            .font(.caption)
-                            .foregroundStyle(.orange)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                .padding(10)
-                .background(.orange.opacity(0.08), in: .rect(cornerRadius: 6))
-            }
-
-            if model.document != nil {
-                Divider()
-                Text("3. The job posting")
-                    .font(.headline)
-                Text("Paste it, read it from screenshots, or fetch it from its address. Analysing it fills in the requirements below and lets you track it in the widget.")
-                    .font(.caption).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                HStack(spacing: 8) {
-                    Button("Find new postings…") { browsingFeeds = true }
-                    Button("Screenshots...") { chooseScreenshots() }
-                    TextField("https://...", text: $urlInput)
-                        .textFieldStyle(.roundedBorder)
-                    Button("Fetch") { askBeforeFetching() }
-                        .disabled(urlInput.trimmingCharacters(in: .whitespaces).isEmpty)
-                }
-
-                if let source = model.feedSource, model.postingKind.hasPrefix("feed:") {
-                    Link("From \(source.source.name): view the listing", destination: source.url).font(.caption)
-                }
-                TextEditor(text: $model.postingText)
-                    .font(.body.monospaced())
-                    .frame(height: 140)
-                    .border(.quaternary)
-
-                HStack(spacing: 10) {
-                    Button("Analyse posting") {
-                        model.postingKind = model.postingKind == "paste" ? "paste" : model.postingKind
-                        Task { await model.analysePosting() }
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(model.postingText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-
-                    if let extraction = model.extraction {
-                        Button(model.isTracked ? "Tracked" : "Track this posting") {
-                            model.trackPosting()
-                        }
-                        .disabled(model.isTracked)
-                        Text(trackingHint(extraction))
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-
-                if !model.postingWarnings.isEmpty {
-                    VStack(alignment: .leading, spacing: 6) {
-                        ForEach(model.postingWarnings, id: \.self) { warning in
-                            Label(warning, systemImage: "exclamationmark.triangle")
-                                .font(.caption)
-                                .foregroundStyle(.orange)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                    .padding(10)
-                    .background(.orange.opacity(0.08), in: .rect(cornerRadius: 6))
-                }
-
-                if let message = model.postingMessage {
-                    Text(message)
-                        .font(.caption).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-
-                if let summary = model.eligibilitySummary, let extraction = model.extraction {
-                    GroupBox {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("Work permit and location")
-                                .font(.subheadline.weight(.semibold))
-                            Text(summary)
-                                .fixedSize(horizontal: false, vertical: true)
-                            // No quotes under an unclear reading: they support nothing. Seen on a
-                            // whole RemoteOK page, where "Log in" and "$10k - $20k" were listed as
-                            // work-permit evidence under "Does not say whether a work permit is needed".
-                            ForEach(extraction.eligibility == .unclear ? [] : extraction.eligibilitySignals, id: \.self) { quote in
-                                Text("\u{201C}\(quote)\u{201D}")
-                                    .font(.caption).italic()
-                                    .foregroundStyle(.secondary)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                            // Said every time, because the reading is wrong often enough that the
-                            // quotes, not the sentence above, are what to go by.
-                            Text("This reading is often wrong, so go by the quoted lines. Nothing is hidden or skipped because of it; whether to apply is your call.")
-                                .font(.caption2)
-                                .foregroundStyle(.tertiary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(4)
-                    }
-                }
-
-                if let extraction = model.extraction,
-                   !(extraction.requiredPoints.isEmpty && extraction.requiredSkills.isEmpty) {
-                    PointChecksView(model: model)
-                }
-
-                if model.isTracked {
-                    Divider()
-                    Text("Remind me to apply")
-                        .font(.headline)
-                    Text("Adds one reminder to your Reminders app. JobFit never reads what is already there, and it never picks a date the posting does not state \u{2014} if there is no closing date, choose one yourself.")
-                        .font(.caption).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-
-                    Picker("", selection: $model.reminderLead) {
-                        ForEach(ReminderPlanner.Lead.allCases, id: \.self) { lead in
-                            Text(lead.label).tag(lead)
-                        }
-                    }
-                    .pickerStyle(.radioGroup)
-                    .labelsHidden()
-
-                    if model.reminderLead == .manual {
-                        DatePicker(
-                            "Remind me on", selection: $model.reminderManualDate,
-                            displayedComponents: .date)
-                            .datePickerStyle(.field)
-                            .frame(maxWidth: 260)
-                    }
-
-                    HStack(spacing: 10) {
-                        Button(model.reminderScheduled ? "Reminder set" : "Set reminder") {
-                            model.prepareReminder()
-                        }
-                        .disabled(model.reminderScheduled)
-                        if let message = model.reminderMessage {
-                            Text(message)
-                                .font(.caption)
-                                .foregroundStyle(model.reminderScheduled ? Color.secondary : Color.orange)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                }
-
-                Divider()
-                Text("4. What the posting asks for")
-                    .font(.headline)
-                Text("Filled in by the analysis above, and yours to correct. They decide what each rewrite leads with; nothing here is ever claimed on your behalf.")
-                    .font(.caption).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                TextEditor(text: $model.requirements)
-                    .font(.body.monospaced())
-                    .frame(height: 120)
-                    .border(.quaternary)
-                Button("Draft suggestions") {
-                    Task { await model.generateSuggestions() }
-                }
-                .buttonStyle(.borderedProminent)
-                .disabled(model.requirements.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            }
-            Spacer()
+            .padding(.horizontal, 32)
+            .padding(.vertical, 28)
+            .frame(maxWidth: 820)
+            .frame(maxWidth: .infinity)
         }
-        .padding(28)
-        .frame(maxWidth: 620, alignment: .leading)
+        .background(Theme.canvas)
         .task { model.refreshIndexCount() }
         .sheet(isPresented: $browsingFeeds) {
             FeedListView(model: model) { browsingFeeds = false }
@@ -353,18 +328,304 @@ private struct StartPanel: View {
         } message: {
             Text("This sends one request to \(pendingHost ?? "") to read the posting. Nothing from your own documents is sent, now or ever.")
         }
+        .confirmationDialog(
+            "Remove \(pendingRemoval?.filename ?? "this document") from your documents?",
+            isPresented: .constant(pendingRemoval != nil)
+        ) {
+            Button("Remove", role: .destructive) {
+                if let document = pendingRemoval { model.removeDocument(document) }
+                pendingRemoval = nil
+            }
+            Button("Cancel", role: .cancel) { pendingRemoval = nil }
+        } message: {
+            Text("Its passages stop counting as evidence. The file itself is not touched. With iCloud sync on, it is removed from your other devices too.")
+        }
     }
 
-    /// Says why a reminder may not be schedulable, at the moment the posting is tracked rather
-    /// than later when nothing appears (brief 13).
-    private func trackingHint(_ extraction: JobExtraction) -> String {
-        extraction.applyDeadline == nil
-            ? "No deadline stated, so it will show without a countdown."
-            : "Deadline \(extraction.applyDeadline ?? "")."
+    // MARK: Hero
+
+    private var hero: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Tailor your resume")
+                .font(.system(size: 30, weight: .bold))
+            Text("Your resume file is never changed. Suggestions wait here until you accept or edit them, and the finished document is only built when you export.")
+                .font(.title3)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 8) {
+                StepChip(label: "Documents", done: model.indexedChunks > 0)
+                StepChip(label: "Resume", done: model.document != nil)
+                StepChip(label: "Posting", done: model.extraction != nil)
+                StepChip(label: "Suggestions", done: model.totalCount > 0)
+            }
+            .padding(.top, 2)
+        }
+        .padding(.bottom, 4)
     }
+
+    // MARK: 1. Documents
+
+    private var documentsStep: some View {
+        StepCard(
+            number: 1, title: "Your documents",
+            subtitle: "Resume, portfolio, project write-ups, transcripts. Every suggestion may only use facts these contain.",
+            done: model.indexedChunks > 0
+        ) {
+            HStack(spacing: 12) {
+                Button { chooseDocuments() } label: {
+                    Label("Add documents…", systemImage: "plus")
+                }
+                .buttonStyle(.borderedProminent)
+                if model.indexedChunks > 0 {
+                    Label("\(model.indexedChunks) passages ready", systemImage: "checkmark.circle.fill")
+                        .font(.callout).foregroundStyle(.green)
+                }
+            }
+            Text("PDF, Word, rich text, Markdown or images, several at a time. Slides need exporting to PDF first.")
+                .font(.caption).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            if let message = model.indexMessage {
+                Text(message).font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if !model.indexedDocuments.isEmpty {
+                VStack(spacing: 8) {
+                    ForEach(model.indexedDocuments) { document in
+                        FileRow(
+                            symbol: document.kind == "resume" ? "person.text.rectangle" : "doc.text",
+                            name: document.filename,
+                            detail: "\(document.kind.capitalized) · \(document.passages) passages"
+                        ) {
+                            Button {
+                                pendingRemoval = document
+                            } label: {
+                                Image(systemName: "trash")
+                            }
+                            .buttonStyle(.borderless)
+                            .foregroundStyle(.secondary)
+                            .help("Remove from your documents")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: 2. Resume
+
+    private var resumeStep: some View {
+        StepCard(
+            number: 2, title: "The resume to tailor",
+            subtitle: "PDF, LaTeX, Markdown or plain text. A .tex file keeps your own layout exactly; anything else is typeset with a built-in template.",
+            done: model.document != nil
+        ) {
+            if let url = model.templateURL, model.document != nil {
+                FileRow(symbol: "doc.richtext", name: url.lastPathComponent, detail: model.sourceSummary ?? "") {
+                    Button("Change…") { chooseTemplate() }
+                }
+                Label(model.exportRouteDescription, systemImage: "square.and.arrow.down")
+                    .font(.caption)
+                    .foregroundStyle(model.exportRoute == .nativeBecauseNoEngine ? .orange : .secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Button { chooseTemplate() } label: {
+                    Label("Choose resume file…", systemImage: "doc.badge.plus")
+                }
+                .buttonStyle(.borderedProminent)
+            }
+            if !model.sourceWarnings.isEmpty {
+                Callout(symbol: "exclamationmark.triangle.fill", tint: .orange) {
+                    ForEach(model.sourceWarnings, id: \.self) { warning in
+                        Text(warning).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: 3. Posting
+
+    private var postingStep: some View {
+        StepCard(
+            number: 3, title: "The job posting",
+            subtitle: "Paste it, read it from screenshots, fetch it from its address, or open one from the list on the left.",
+            done: model.extraction != nil
+        ) {
+            HStack(spacing: 8) {
+                Button { browsingFeeds = true } label: {
+                    Label("Find new postings…", systemImage: "magnifyingglass")
+                }
+                Button { chooseScreenshots() } label: {
+                    Label("Screenshots…", systemImage: "photo.on.rectangle")
+                }
+                TextField("https://…", text: $urlInput)
+                    .textFieldStyle(.roundedBorder)
+                    .onSubmit { askBeforeFetching() }
+                Button("Fetch") { askBeforeFetching() }
+                    .disabled(urlInput.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+
+            if let source = model.feedSource, model.postingKind.hasPrefix("feed:") {
+                Link("From \(source.source.name): view the listing", destination: source.url).font(.caption)
+            }
+
+            Editor(text: $model.postingText, placeholder: "Paste the job posting here", height: 170)
+
+            HStack(spacing: 12) {
+                Button {
+                    Task { await model.analysePosting() }
+                } label: {
+                    Label("Analyse posting", systemImage: "text.magnifyingglass")
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .disabled(model.postingText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                if let message = model.postingMessage {
+                    Text(message)
+                        .font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
+            if let extraction = model.extraction {
+                Divider().padding(.vertical, 4)
+                analysis(extraction)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func analysis(_ extraction: JobExtraction) -> some View {
+        HStack(alignment: .top) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(extraction.title ?? "Untitled role")
+                    .font(.title3.weight(.semibold))
+                    .fixedSize(horizontal: false, vertical: true)
+                if let company = extraction.company, !company.isEmpty {
+                    Text(company).foregroundStyle(.secondary)
+                }
+                HStack(spacing: 6) {
+                    Tag(symbol: "calendar", text: extraction.applyDeadline.map { "Closes \($0)" } ?? "No deadline stated",
+                        tint: extraction.applyDeadline == nil ? .secondary : .orange)
+                    if model.isTracked { Tag(symbol: "checkmark", text: "Tracked", tint: .green) }
+                }
+                .padding(.top, 2)
+            }
+            Spacer()
+            Button {
+                model.trackPosting()
+            } label: {
+                Label(model.isTracked ? "Tracked" : "Track this posting",
+                      systemImage: model.isTracked ? "checkmark.circle.fill" : "pin")
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(model.isTracked ? .green : Theme.brand)
+            .disabled(model.isTracked)
+            .help("Adds it to the widget, so you can be reminded and tick it off once applied.")
+        }
+
+        if !model.postingWarnings.isEmpty {
+            Callout(symbol: "exclamationmark.triangle.fill", tint: .orange) {
+                ForEach(model.postingWarnings, id: \.self) { warning in
+                    Text(warning).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+
+        if let summary = model.eligibilitySummary {
+            Callout(symbol: "globe", tint: Theme.brand) {
+                Text("Work permit and location").font(.callout.weight(.semibold))
+                Text(summary).fixedSize(horizontal: false, vertical: true)
+                // No quotes under an unclear reading: they support nothing. Seen on a whole
+                // RemoteOK page, where "Log in" and "$10k - $20k" were listed as work-permit
+                // evidence under "Does not say whether a work permit is needed".
+                ForEach(extraction.eligibility == .unclear ? [] : extraction.eligibilitySignals, id: \.self) { quote in
+                    Text("\u{201C}\(quote)\u{201D}")
+                        .font(.caption).italic()
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                // Said every time, because the reading is wrong often enough that the quotes, not
+                // the sentence above, are what to go by.
+                Text("This reading is often wrong, so go by the quoted lines. Nothing is hidden or skipped because of it; whether to apply is your call.")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+
+        if model.isTracked { reminder }
+
+        if !(extraction.requiredPoints.isEmpty && extraction.requiredSkills.isEmpty) {
+            PointChecksView(model: model)
+        }
+    }
+
+    private var reminder: some View {
+        Callout(symbol: "bell", tint: Theme.brand) {
+            Text("Remind me to apply").font(.callout.weight(.semibold))
+            Text("Adds one reminder to your Reminders app. JobFit never reads what is already there, and never picks a date the posting does not state. With no closing date, choose one yourself.")
+                .font(.caption).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Picker("", selection: $model.reminderLead) {
+                ForEach(ReminderPlanner.Lead.allCases, id: \.self) { lead in
+                    Text(lead.label).tag(lead)
+                }
+            }
+            .pickerStyle(.radioGroup)
+            .labelsHidden()
+            if model.reminderLead == .manual {
+                DatePicker("Remind me on", selection: $model.reminderManualDate, displayedComponents: .date)
+                    .datePickerStyle(.field)
+                    .frame(maxWidth: 260)
+            }
+            HStack(spacing: 10) {
+                Button(model.reminderScheduled ? "Reminder set" : "Set reminder") {
+                    model.prepareReminder()
+                }
+                .disabled(model.reminderScheduled)
+                if let message = model.reminderMessage {
+                    Text(message)
+                        .font(.caption)
+                        .foregroundStyle(model.reminderScheduled ? Color.secondary : Color.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+    }
+
+    // MARK: 4. Requirements
+
+    private var requirementsStep: some View {
+        StepCard(
+            number: 4, title: "What the posting asks for",
+            subtitle: "Filled in by the analysis, and yours to correct. These decide what each rewrite leads with; nothing here is ever claimed on your behalf.",
+            done: model.totalCount > 0
+        ) {
+            Editor(text: $model.requirements, placeholder: "One requirement per line", height: 140)
+            HStack(spacing: 12) {
+                Button {
+                    Task { await model.generateSuggestions() }
+                } label: {
+                    Label("Draft suggestions", systemImage: "wand.and.stars")
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .disabled(model.document == nil
+                          || model.requirements.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                if model.document == nil {
+                    Text("Choose the resume to tailor in step 2 first.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    // MARK: Actions
 
     private func askBeforeFetching() {
         let text = urlInput.trimmingCharacters(in: .whitespaces)
+        guard !text.isEmpty else { return }
         do {
             pendingHost = try PostingFetcher.host(of: text)
             pendingURL = text
@@ -429,3 +690,143 @@ private struct StartPanel: View {
     }
 }
 
+// MARK: - Pieces
+
+/// One numbered step as a white card on the grey page, the number turning into a green tick once
+/// the step is done, so the page reads as progress at a glance.
+private struct StepCard<Content: View>: View {
+    let number: Int
+    let title: String
+    let subtitle: String
+    let done: Bool
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top, spacing: 12) {
+                ZStack {
+                    Circle().fill(done ? Color.green : Theme.brand)
+                    if done {
+                        Image(systemName: "checkmark").font(.system(size: 12, weight: .bold))
+                    } else {
+                        Text("\(number)").font(.system(size: 13, weight: .bold))
+                    }
+                }
+                .foregroundStyle(.white)
+                .frame(width: 26, height: 26)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).font(.title3.weight(.semibold))
+                    Text(subtitle)
+                        .font(.callout).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            VStack(alignment: .leading, spacing: 12) { content }
+                .padding(.leading, 38)
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.surface, in: .rect(cornerRadius: 14))
+        .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(Color.black.opacity(0.06)) }
+        .shadow(color: .black.opacity(0.05), radius: 8, y: 2)
+    }
+}
+
+private struct StepChip: View {
+    let label: String
+    let done: Bool
+
+    var body: some View {
+        Label(label, systemImage: done ? "checkmark.circle.fill" : "circle")
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(done ? Color.green : Color.secondary)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(done ? Color.green.opacity(0.12) : Color.black.opacity(0.05), in: .capsule)
+    }
+}
+
+private struct FileRow<Trailing: View>: View {
+    let symbol: String
+    let name: String
+    let detail: String
+    @ViewBuilder var trailing: Trailing
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol)
+                .font(.system(size: 15))
+                .foregroundStyle(Theme.brand)
+                .frame(width: 34, height: 34)
+                .background(Theme.brand.opacity(0.10), in: .rect(cornerRadius: 8))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name).font(.callout.weight(.medium)).lineLimit(1).truncationMode(.middle)
+                if !detail.isEmpty {
+                    Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                }
+            }
+            Spacer(minLength: 8)
+            trailing
+        }
+        .padding(10)
+        .background(Theme.canvas, in: .rect(cornerRadius: 10))
+    }
+}
+
+private struct Callout<Content: View>: View {
+    let symbol: String
+    let tint: Color
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: symbol).foregroundStyle(tint).padding(.top, 1)
+            VStack(alignment: .leading, spacing: 6) { content }
+                .font(.callout)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(tint.opacity(0.07), in: .rect(cornerRadius: 10))
+    }
+}
+
+private struct Tag: View {
+    let symbol: String
+    let text: String
+    let tint: Color
+
+    var body: some View {
+        Label(text, systemImage: symbol)
+            .font(.caption.weight(.medium))
+            .foregroundStyle(tint)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(tint.opacity(0.12), in: .capsule)
+    }
+}
+
+/// A text box that looks like part of the card rather than a bordered field, with a placeholder
+/// so an empty box says what goes in it.
+private struct Editor: View {
+    @Binding var text: String
+    let placeholder: String
+    let height: CGFloat
+
+    var body: some View {
+        TextEditor(text: $text)
+            .font(.callout)
+            .scrollContentBackground(.hidden)
+            .padding(8)
+            .frame(height: height)
+            .background(Theme.canvas, in: .rect(cornerRadius: 10))
+            .overlay(alignment: .topLeading) {
+                if text.isEmpty {
+                    Text(placeholder)
+                        .font(.callout).foregroundStyle(.tertiary)
+                        .padding(.top, 8).padding(.leading, 13)
+                        .allowsHitTesting(false)
+                }
+            }
+            .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(Color.black.opacity(0.06)) }
+    }
+}

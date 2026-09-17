@@ -117,19 +117,9 @@ public enum BuiltInLaTeXTemplate {
         return out
     }
 
-    /// Characters that mean something to LaTeX and must not, coming from user text.
+    /// The escaping substituted lines get, so a line reads the same whichever route built it.
     static func escape(_ text: String) -> String {
-        var out = ""
-        for character in text {
-            switch character {
-            case "\\": out += "\\textbackslash{}"
-            case "&", "%", "$", "#", "_", "{", "}": out += "\\" + String(character)
-            case "~": out += "\\textasciitilde{}"
-            case "^": out += "\\textasciicircum{}"
-            default: out.append(character)
-            }
-        }
-        return out
+        PDFExporter.escapeForLaTeX(text)
     }
 
     /// Inside `\href` the rules differ: a percent still comments, but a tilde and an ampersand

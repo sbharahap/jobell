@@ -3,6 +3,10 @@ import PhotosUI
 import SwiftUI
 
 /// Capture and analyse one posting: pasted, from screenshots, or from its address.
+///
+/// Once a posting is analysed the input folds away and the screen leads with what to do next.
+/// Before, the result sat under the input with no order to it, and the user could not tell what
+/// the app expected of them after pressing Analyse.
 struct PostingTab: View {
     @Bindable var model: ReviewModel
     @State private var photos: [PhotosPickerItem] = []
@@ -11,6 +15,7 @@ struct PostingTab: View {
     /// (brief 0.4).
     @State private var pendingHost: String?
     @State private var browsingFeeds = false
+    @State private var showingText = false
 
     var body: some View {
         NavigationStack {
@@ -22,88 +27,23 @@ struct PostingTab: View {
                         Button("Check again") { model.refreshModelReadiness() }
                     }
                 }
-                Section {
-                    PhotosPicker(selection: $photos, matching: .images) {
-                        Label("Read from screenshots", systemImage: "photo.on.rectangle")
-                    }
-                    Button { browsingFeeds = true } label: {
-                        Label("Find new postings", systemImage: "magnifyingglass")
-                    }
-                    if let source = model.feedSource, model.postingKind.hasPrefix("feed:") {
-                        Link("From \(source.source.name): view the listing", destination: source.url).font(.caption)
-                    }
-                    HStack {
-                        TextField("https://…", text: $urlInput)
-                            .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
-                        Button("Fetch") { askBeforeFetching() }
-                            .disabled(urlInput.trimmingCharacters(in: .whitespaces).isEmpty)
-                    }
-                    TextEditor(text: $model.postingText)
-                        .frame(minHeight: 140)
-                        .font(.callout)
-                        // An empty white box gave no sign that the posting goes here.
-                        .overlay(alignment: .topLeading) {
-                            if model.postingText.isEmpty {
-                                Text("Paste the job posting here")
-                                    .font(.callout).foregroundStyle(.tertiary)
-                                    .padding(.top, 8).padding(.leading, 5)
-                                    .allowsHitTesting(false)
-                            }
-                        }
-                } header: {
-                    Text("The job posting")
-                } footer: {
-                    Text("Paste it, read it from screenshots, or fetch it. Nothing about you is sent anywhere.")
-                }
 
-                Section {
-                    Button("Analyse posting") { Task { await model.analysePosting() } }
-                        .disabled(model.postingText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                                  || model.modelUnavailable != nil)
-                    if model.extraction != nil {
-                        Button(model.isTracked ? "Tracked" : "Track this posting") { model.trackPosting() }
-                            .disabled(model.isTracked)
-                    }
-                }
-
-                if !model.postingWarnings.isEmpty {
-                    Section {
-                        ForEach(model.postingWarnings, id: \.self) { warning in
-                            Label(warning, systemImage: "exclamationmark.triangle")
-                                .font(.callout).foregroundStyle(.orange)
-                        }
-                    }
-                }
-                if let message = model.postingMessage {
-                    Section { Text(message).font(.callout).foregroundStyle(.secondary) }
-                }
-
-                if let summary = model.eligibilitySummary, let extraction = model.extraction {
-                    Section("Work permit and location") {
-                        Text(summary)
-                        ForEach(extraction.eligibility == .unclear ? [] : extraction.eligibilitySignals, id: \.self) {
-                            Text("\u{201C}\($0)\u{201D}").font(.caption).italic().foregroundStyle(.secondary)
-                        }
-                        Text("This reading is often wrong, so go by the quoted lines. Nothing is hidden because of it.")
-                            .font(.caption2).foregroundStyle(.tertiary)
-                    }
-                }
-
-                if model.isTracked { ReminderSection(model: model) }
-
-                if let extraction = model.extraction,
-                   !(extraction.requiredPoints.isEmpty && extraction.requiredSkills.isEmpty) {
-                    Section { PointChecksView(model: model) }
-                }
-
-                if model.extraction != nil {
-                    Section {
-                        Label("Tailor your resume for this posting on your Mac, where each suggestion is shown in place in the whole document.", systemImage: "laptopcomputer")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
+                if let extraction = model.extraction {
+                    result(extraction)
+                } else {
+                    input
                 }
             }
             .navigationTitle("Posting")
+            .toolbar {
+                if model.extraction != nil {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button { model.newPosting() } label: {
+                            Label("New posting", systemImage: "square.and.pencil")
+                        }
+                    }
+                }
+            }
             .onChange(of: photos) { _, items in Task { await readScreenshots(items) } }
             .sheet(isPresented: $browsingFeeds) {
                 NavigationStack {
@@ -123,6 +63,165 @@ struct PostingTab: View {
             }
         }
     }
+
+    // MARK: Before analysis
+
+    @ViewBuilder
+    private var input: some View {
+        Section {
+            PhotosPicker(selection: $photos, matching: .images) {
+                Label("Read from screenshots", systemImage: "photo.on.rectangle")
+            }
+            Button { browsingFeeds = true } label: {
+                Label("Find new postings", systemImage: "magnifyingglass")
+            }
+            if let source = model.feedSource, model.postingKind.hasPrefix("feed:") {
+                Link("From \(source.source.name): view the listing", destination: source.url).font(.caption)
+            }
+            HStack {
+                TextField("https://…", text: $urlInput)
+                    .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                Button("Fetch") { askBeforeFetching() }
+                    .disabled(urlInput.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+            postingEditor
+        } header: {
+            Text("The job posting")
+        } footer: {
+            Text("Paste it, read it from screenshots, or fetch it. Nothing about you is sent anywhere. You can also share a screenshot straight to JobFit from Photos or Instagram.")
+        }
+
+        Section {
+            analyseButton
+        } footer: {
+            if let message = model.postingMessage { Text(message) }
+        }
+    }
+
+    private var postingEditor: some View {
+        TextEditor(text: $model.postingText)
+            .frame(minHeight: 140)
+            .font(.callout)
+            // An empty white box gave no sign that the posting goes here.
+            .overlay(alignment: .topLeading) {
+                if model.postingText.isEmpty {
+                    Text("Paste the job posting here")
+                        .font(.callout).foregroundStyle(.tertiary)
+                        .padding(.top, 8).padding(.leading, 5)
+                        .allowsHitTesting(false)
+                }
+            }
+    }
+
+    private var analyseButton: some View {
+        Button {
+            Task { await model.analysePosting() }
+        } label: {
+            Label("Analyse posting", systemImage: "text.magnifyingglass")
+                .frame(maxWidth: .infinity)
+                .fontWeight(.semibold)
+        }
+        .disabled(model.postingText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                  || model.modelUnavailable != nil)
+    }
+
+    // MARK: After analysis
+
+    @ViewBuilder
+    private func result(_ extraction: JobExtraction) -> some View {
+        Section {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(extraction.title ?? "Untitled role")
+                    .font(.title3.weight(.semibold))
+                if let company = extraction.company, !company.isEmpty {
+                    Text(company).foregroundStyle(.secondary)
+                }
+                Label(extraction.applyDeadline.map { "Closes \($0)" } ?? "No deadline stated", systemImage: "calendar")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(extraction.applyDeadline == nil ? Color.secondary : Color.orange)
+            }
+            .padding(.vertical, 4)
+            if let message = model.postingMessage {
+                Text(message).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+
+        if !model.postingWarnings.isEmpty {
+            Section {
+                ForEach(model.postingWarnings, id: \.self) { warning in
+                    Label(warning, systemImage: "exclamationmark.triangle")
+                        .font(.callout).foregroundStyle(.orange)
+                }
+            }
+        }
+
+        nextSteps
+
+        if model.isTracked { ReminderSection(model: model) }
+
+        if let summary = model.eligibilitySummary {
+            Section("Work permit and location") {
+                Text(summary)
+                ForEach(extraction.eligibility == .unclear ? [] : extraction.eligibilitySignals, id: \.self) {
+                    Text("\u{201C}\($0)\u{201D}").font(.caption).italic().foregroundStyle(.secondary)
+                }
+                Text("This reading is often wrong, so go by the quoted lines. Nothing is hidden because of it.")
+                    .font(.caption2).foregroundStyle(.secondary)
+            }
+        }
+
+        if !(extraction.requiredPoints.isEmpty && extraction.requiredSkills.isEmpty) {
+            Section { PointChecksView(model: model) }
+        }
+
+        Section {
+            DisclosureGroup("Posting text", isExpanded: $showingText) {
+                postingEditor
+                analyseButton
+            }
+        } footer: {
+            Text("Correct the text and analyse again if something was misread.")
+        }
+    }
+
+    /// The order the app expects, each step saying whether it is done.
+    private var nextSteps: some View {
+        Section {
+            StepRow(number: 1, title: "Track it",
+                    detail: "Puts it in the widget and in Postings, where you can mark it applied.",
+                    done: model.isTracked) {
+                if !model.isTracked {
+                    Button("Track") { model.trackPosting() }
+                        .buttonStyle(.borderedProminent)
+                }
+            }
+            StepRow(number: 2, title: "Set a reminder",
+                    detail: model.isTracked
+                        ? (model.reminderScheduled ? "Set in your Reminders app." : "Choose when in Remind me to apply, below.")
+                        : "Available once it is tracked.",
+                    done: model.reminderScheduled) { EmptyView() }
+            StepRow(number: 3, title: "Compare with your documents",
+                    detail: model.pointChecks.isEmpty
+                        ? "See which requirements your documents already prove. Results are below."
+                        : "Checked. Results are below.",
+                    done: !model.pointChecks.isEmpty) {
+                if model.pointChecks.isEmpty {
+                    Button("Check") { Task { await model.checkPoints() } }
+                        .buttonStyle(.bordered)
+                        .disabled(model.pointProgress?.hasPrefix("Checking") == true)
+                }
+            }
+            StepRow(number: 4, title: "Tailor your resume on your Mac",
+                    detail: SyncSetting.isActiveForThisProcess
+                        ? "This posting is saved. Open JobFit on your Mac and pick it from the list on the left."
+                        : "Turn on iCloud sync in Documents, here and on your Mac, so this posting shows up there.",
+                    done: false) { EmptyView() }
+        } header: {
+            Text("What to do next")
+        }
+    }
+
+    // MARK: Actions
 
     private func askBeforeFetching() {
         do {
@@ -155,6 +254,35 @@ struct PostingTab: View {
         await model.readPosting(fromScreenshots: urls)
         for url in urls { try? FileManager.default.removeItem(at: url) }
         photos = []
+    }
+}
+
+private struct StepRow<Action: View>: View {
+    let number: Int
+    let title: String
+    let detail: String
+    let done: Bool
+    @ViewBuilder var action: Action
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 12) {
+            ZStack {
+                Circle().fill(done ? Color.green : Theme.brand.opacity(0.12))
+                if done {
+                    Image(systemName: "checkmark").font(.caption.weight(.bold)).foregroundStyle(.white)
+                } else {
+                    Text("\(number)").font(.callout.weight(.bold)).foregroundStyle(Theme.brand)
+                }
+            }
+            .frame(width: 28, height: 28)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.body.weight(.semibold))
+                Text(detail).font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 8)
+            action
+        }
+        .padding(.vertical, 2)
     }
 }
 

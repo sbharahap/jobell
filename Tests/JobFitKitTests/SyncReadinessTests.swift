@@ -79,6 +79,19 @@ struct SyncReadinessTests {
         #expect(try store.documents().count == 1)
     }
 
+    /// Tracked on one device, only read on the other: still tracked.
+    @Test("if any copy is tracked, the posting is tracked")
+    func trackedWins() throws {
+        let store = try freshStore()
+        let untracked = posting("p1")
+        untracked.isTracked = false
+        store.context.insert(untracked)
+        store.context.insert(posting("p1"))
+        try store.context.save()
+        let url = store.container.configurations.first!.url
+        #expect(try PostingStore.unapplied(at: url, limit: 10).count == 1)
+    }
+
     /// Merging deletes the extra rows for good, keeping what either copy knew.
     @Test("merging keeps one row per id and carries over applied and reminder")
     func mergeKeepsTheBest() throws {

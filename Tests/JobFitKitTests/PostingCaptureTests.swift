@@ -129,6 +129,48 @@ struct PostingCaptureTests {
         #expect(stored.deadline == nil)
     }
 
+    /// Analysing keeps a posting in the history, but only Track puts it in the widget.
+    @Test("an analysed posting is in the history but not in the widget")
+    func rememberedIsNotTracked() throws {
+        let url = try store()
+        try PostingStore.remember(PostingCapture.record(from: extraction(), source: "read", sourceKind: "paste"), at: url)
+        #expect(try PostingStore.unapplied(at: url, limit: 10).isEmpty)
+        #expect(try PostingStore.history(at: url).map(\.isTracked) == [false])
+    }
+
+    @Test("reading a tracked posting again keeps it tracked")
+    func rememberKeepsTracking() throws {
+        let url = try store()
+        try PostingStore.track(PostingCapture.record(from: extraction(), source: "same", sourceKind: "paste"), at: url)
+        try PostingStore.remember(PostingCapture.record(from: extraction(), source: "same", sourceKind: "paste"), at: url)
+        #expect(try PostingStore.unapplied(at: url, limit: 10).count == 1)
+    }
+
+    /// What lets a posting read on the iPhone be opened on the Mac without reading it again.
+    @Test("a saved posting opens with its text and analysis")
+    func savedPostingOpens() throws {
+        let url = try store()
+        let record = PostingCapture.record(
+            from: extraction(company: nil), source: "AI Engineer posting", sourceKind: "screenshot",
+            refusedStages: ["eligibility"])
+        try PostingStore.remember(record, at: url)
+        let capture = try #require(try PostingStore.capture(id: record.id, at: url))
+        #expect(capture.postingText == "AI Engineer posting")
+        #expect(capture.kind == "screenshot")
+        #expect(capture.extraction.company == nil)
+        #expect(capture.refusedStages == ["eligibility"])
+    }
+
+    @Test("a removed posting is gone from the history and the widget")
+    func deleteRemoves() throws {
+        let url = try store()
+        let record = PostingCapture.record(from: extraction(), source: "gone", sourceKind: "paste")
+        try PostingStore.track(record, at: url)
+        try PostingStore.delete(id: record.id, at: url)
+        #expect(try PostingStore.history(at: url).isEmpty)
+        #expect(try PostingStore.unapplied(at: url, limit: 10).isEmpty)
+    }
+
     @Test("the source kind is recorded, so a posting can be traced back to how it arrived")
     func sourceKindIsKept() {
         let record = PostingCapture.record(from: extraction(), source: "t", sourceKind: "screenshot")

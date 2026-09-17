@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 struct DocumentsTab: View {
     @Bindable var model: ReviewModel
     @State private var choosing = false
+    @State private var pendingRemoval: ReviewModel.IndexedDocument?
 
     private var types: [UTType] {
         DocumentIngestor.supportedExtensions.union(DocumentIngestor.exportFirstExtensions)
@@ -25,7 +26,7 @@ struct DocumentsTab: View {
                 }
                 Section("iCloud") { SyncSettingsView() }
 
-                Section("In your documents now") {
+                Section {
                     if model.indexedDocuments.isEmpty {
                         Text("Nothing yet.").foregroundStyle(.secondary)
                     }
@@ -34,11 +35,30 @@ struct DocumentsTab: View {
                             Text(document.filename).lineLimit(1).truncationMode(.middle)
                             Text("\(document.kind), \(document.passages) passages").font(.caption).foregroundStyle(.secondary)
                         }
+                        .swipeActions {
+                            Button("Remove", role: .destructive) { pendingRemoval = document }
+                        }
                     }
+                } header: {
+                    Text("In your documents now")
+                } footer: {
+                    if !model.indexedDocuments.isEmpty { Text("Swipe left on a document to remove it.") }
                 }
             }
             .navigationTitle("Documents")
             .refreshable { model.refreshIndexCount() }
+            .confirmationDialog(
+                "Remove \(pendingRemoval?.filename ?? "this document")?",
+                isPresented: .constant(pendingRemoval != nil), titleVisibility: .visible
+            ) {
+                Button("Remove", role: .destructive) {
+                    if let document = pendingRemoval { model.removeDocument(document) }
+                    pendingRemoval = nil
+                }
+                Button("Cancel", role: .cancel) { pendingRemoval = nil }
+            } message: {
+                Text("Its passages stop counting as evidence. The file itself is not touched. With iCloud sync on, it is removed from your Mac too.")
+            }
             .fileImporter(isPresented: $choosing, allowedContentTypes: types, allowsMultipleSelection: true) { result in
                 guard case .success(let urls) = result else { return }
                 Task { await model.indexDocuments(from: Self.localCopies(of: urls)) }

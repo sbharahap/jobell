@@ -158,7 +158,7 @@ struct ShareView: View {
                 Button(model.isTracked ? "Tracked" : "Track this posting") { state.track() }
                     .disabled(model.isTracked)
             } footer: {
-                Text("Open JobFit to check it against your documents and set a reminder. It is already loaded there.")
+                Text("Saved to Postings in JobFit. Open the app to check it against your documents and set a reminder; it is already loaded there.")
             }
         }
     }
