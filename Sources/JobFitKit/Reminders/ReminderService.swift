@@ -15,11 +15,16 @@ public struct ReminderService: Sendable {
         public var errorDescription: String? {
             switch self {
             case .denied:
+                #if os(macOS)
                 return "JobFit does not have permission to add reminders. Nothing was scheduled. You can grant it in System Settings > Privacy & Security > Reminders."
+                #else
+                return "JobFit does not have permission to add reminders. Nothing was scheduled. You can grant it in Settings > Apps > JobFit > Reminders."
+                #endif
             case .restricted:
-                return "This Mac does not allow apps to add reminders, so nothing was scheduled."
+                return "This device does not allow apps to add reminders, so nothing was scheduled."
             case .noWritableList:
-                return "No Reminders list on this Mac can be written to, so nothing was scheduled."
+                // Said on the iPhone too, where "this Mac" made no sense.
+                return "Your Reminders app has no list JobFit can add to, so nothing was scheduled. Open Reminders, make sure it has a list, then try again."
             case .writeFailed(let reason):
                 return "The reminder could not be saved: \(reason)"
             }
@@ -36,7 +41,7 @@ public struct ReminderService: Sendable {
     ///
     /// Calling this on every attempt would show nothing the second time and hide a denial behind
     /// a silent no-op, so a refusal is turned into an error the caller can put on screen.
-    public static func requestAccess() async throws {
+    public static func requestAccess(using store: EKEventStore = EKEventStore()) async throws {
         switch authorizationStatus {
         case .fullAccess:
             return
@@ -46,7 +51,7 @@ public struct ReminderService: Sendable {
         case .restricted:
             throw ServiceError.restricted
         default:
-            let granted = try await EKEventStore().requestFullAccessToReminders()
+            let granted = try await store.requestFullAccessToReminders()
             if !granted { throw ServiceError.denied }
         }
     }
@@ -57,15 +62,21 @@ public struct ReminderService: Sendable {
     /// rather than leaving the user with a pile of duplicates for one job.
     @discardableResult
     public func schedule(_ plan: ReminderPlan, replacing existingID: String? = nil) async throws -> String {
-        try await Self.requestAccess()
+        // One store for the request and the write. A store made before access was granted, or
+        // one that has not loaded its sources yet, reports no lists at all: that is how the
+        // iPhone said there was nowhere to write on its first reminder.
         let store = EKEventStore()
+        try await Self.requestAccess(using: store)
+        store.refreshSourcesIfNecessary()
 
         let reminder: EKReminder
         if let existingID, let found = Self.find(existingID, in: store) {
             reminder = found
         } else {
             reminder = EKReminder(eventStore: store)
-            guard let list = store.defaultCalendarForNewReminders() else {
+            // The default list first; with no default set, any list that accepts new items.
+            guard let list = store.defaultCalendarForNewReminders()
+                    ?? store.calendars(for: .reminder).first(where: \.allowsContentModifications) else {
                 throw ServiceError.noWritableList
             }
             reminder.calendar = list

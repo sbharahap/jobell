@@ -36,7 +36,10 @@ struct DocumentsTab: View {
                             Text("\(document.kind), \(document.passages) passages").font(.caption).foregroundStyle(.secondary)
                         }
                         .swipeActions {
+                            // Red set explicitly: the app-wide blue tint otherwise wins over the
+                            // destructive role.
                             Button("Remove", role: .destructive) { pendingRemoval = document }
+                                .tint(.red)
                         }
                     }
                 } header: {

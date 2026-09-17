@@ -56,6 +56,7 @@ struct PostingsTab: View {
                     .tint(.primary)
                     .swipeActions(edge: .trailing) {
                         Button("Remove", role: .destructive) { pendingDelete = posting }
+                            .tint(.red)
                     }
                     .swipeActions(edge: .leading) {
                         if posting.isTracked, posting.appliedAt == nil {

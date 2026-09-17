@@ -32,6 +32,10 @@ struct SyncSettingsView: View {
                 .font(.caption.weight(.medium))
                 .foregroundStyle(requested == SyncSetting.isActiveForThisProcess ? Color.secondary : Color.orange)
                 .fixedSize(horizontal: false, vertical: true)
+            if requested, SyncSetting.isActiveForThisProcess, let problem = SyncMonitor.problem() {
+                Label(problem, systemImage: "exclamationmark.icloud").font(.caption).foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if let account {
                 Label(account, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange)
             }

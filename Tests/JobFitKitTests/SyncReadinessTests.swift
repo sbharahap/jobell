@@ -1,3 +1,4 @@
+import CloudKit
 import Foundation
 import SwiftData
 import Testing
@@ -120,6 +121,21 @@ struct SyncSettingTests {
     func offByDefault() {
         let defaults = UserDefaults(suiteName: "sync-test-\(UUID().uuidString)")!
         #expect(!SyncSetting.isRequested(in: defaults))
+    }
+
+    /// The shape the mirror really reported with a full iCloud account: partial failure on top,
+    /// quota exceeded on each record.
+    @Test("a full iCloud account is named, not reported as error 2")
+    func quotaIsNamed() {
+        let record = NSError(domain: CKErrorDomain, code: CKError.Code.quotaExceeded.rawValue)
+        let partial = NSError(domain: CKErrorDomain, code: CKError.Code.partialFailure.rawValue,
+                              userInfo: [CKPartialErrorsByItemIDKey: ["record-1": record]])
+        #expect(SyncMonitor.describe(partial)?.contains("iCloud storage is full") == true)
+    }
+
+    @Test("a dropped connection is not reported")
+    func networkIsQuiet() {
+        #expect(SyncMonitor.describe(NSError(domain: CKErrorDomain, code: CKError.Code.networkUnavailable.rawValue)) == nil)
     }
 
     /// A widget or the command line opening the store must never start a second mirror of it.

@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import OSLog
+import WidgetKit
 import JobFitKit
 
 /// The app wrote nothing to the system log, so a screen that sat on "Reading the posting"
@@ -394,7 +395,12 @@ final class ReviewModel {
         return extraction == nil || text.isEmpty ? nil : PostingCapture.identifier(forSource: text)
     }
 
+    /// The last thing that stopped iCloud sync, in words the user can act on. nil when sync is
+    /// off or nothing has gone wrong.
+    var syncProblem: String?
+
     func refreshSavedPostings() {
+        syncProblem = SyncSetting.isActiveForThisProcess ? SyncMonitor.problem() : nil
         let url = KnowledgeStore.defaultURL()
         if let store = try? KnowledgeStore(url: url), let merged = try? store.mergeDuplicates(), merged > 0 {
             log.info("sync: merged \(merged, privacy: .public) duplicate rows")
@@ -442,6 +448,7 @@ final class ReviewModel {
         do {
             try PostingStore.delete(id: posting.id, at: KnowledgeStore.defaultURL())
             if openPostingID == posting.id { isTracked = false }
+            WidgetCenter.shared.reloadAllTimelines()
         } catch {
             postingMessage = "Could not remove the posting: \(error.localizedDescription)"
         }
@@ -451,6 +458,7 @@ final class ReviewModel {
     func markApplied(_ posting: PostingSnapshot) {
         do {
             try PostingStore.markApplied(id: posting.id, at: KnowledgeStore.defaultURL())
+            WidgetCenter.shared.reloadAllTimelines()
         } catch {
             postingMessage = "Could not mark it applied: \(error.localizedDescription)"
         }
@@ -664,6 +672,9 @@ final class ReviewModel {
             reminderScheduled = false
             reminderMessage = nil
             postingMessage = "Tracking this posting. It is now in the widget."
+            // The widget otherwise waits for its hourly refresh, so a posting tracked on the
+            // iPhone was missing from the home screen long after Track was pressed.
+            WidgetCenter.shared.reloadAllTimelines()
         } catch {
             postingMessage = "Could not save the posting: \(error.localizedDescription)"
         }

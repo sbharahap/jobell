@@ -157,8 +157,6 @@ struct PostingTab: View {
 
         nextSteps
 
-        if model.isTracked { ReminderSection(model: model) }
-
         if let summary = model.eligibilitySummary {
             Section("Work permit and location") {
                 Text(summary)
@@ -197,9 +195,10 @@ struct PostingTab: View {
             }
             StepRow(number: 2, title: "Set a reminder",
                     detail: model.isTracked
-                        ? (model.reminderScheduled ? "Set in your Reminders app." : "Choose when in Remind me to apply, below.")
+                        ? (model.reminderScheduled ? "Set in your Reminders app." : "Adds one reminder to your Reminders app. With no closing date, pick the date yourself.")
                         : "Available once it is tracked.",
                     done: model.reminderScheduled) { EmptyView() }
+            if model.isTracked { reminderRows }
             StepRow(number: 3, title: "Compare with your documents",
                     detail: model.pointChecks.isEmpty
                         ? "See which requirements your documents already prove. Results are below."
@@ -212,13 +211,42 @@ struct PostingTab: View {
                 }
             }
             StepRow(number: 4, title: "Tailor your resume on your Mac",
-                    detail: SyncSetting.isActiveForThisProcess
-                        ? "This posting is saved. Open JobFit on your Mac and pick it from the list on the left."
-                        : "Turn on iCloud sync in Documents, here and on your Mac, so this posting shows up there.",
+                    detail: model.syncProblem
+                        ?? (SyncSetting.isActiveForThisProcess
+                            ? "This posting is saved. Open JobFit on your Mac and pick it from the list on the left."
+                            : "Turn on iCloud sync in Documents, here and on your Mac, so this posting shows up there."),
                     done: false) { EmptyView() }
         } header: {
             Text("What to do next")
         }
+        // Nothing reaches the Reminders app until this is answered (brief 0.5).
+        .alert("Add this reminder?", isPresented: .constant(model.pendingReminder != nil)) {
+            Button("Cancel", role: .cancel) { model.pendingReminder = nil }
+            Button("Add reminder") { Task { await model.confirmReminder() } }
+        } message: {
+            if let plan = model.pendingReminder {
+                Text("\"\(plan.title)\" will be added to Reminders, due \(ReviewModel.readable(plan.due)).")
+            }
+        }
+    }
+
+    /// The reminder's settings, inside step 2 rather than in a section of their own further down.
+    @ViewBuilder
+    private var reminderRows: some View {
+        Group {
+            Picker("When", selection: $model.reminderLead) {
+                ForEach(ReminderPlanner.Lead.allCases, id: \.self) { Text($0.label).tag($0) }
+            }
+            if model.reminderLead == .manual {
+                DatePicker("Remind me on", selection: $model.reminderManualDate, displayedComponents: .date)
+            }
+            Button(model.reminderScheduled ? "Reminder set" : "Set reminder") { model.prepareReminder() }
+                .disabled(model.reminderScheduled)
+            if let message = model.reminderMessage {
+                Text(message).font(.caption).foregroundStyle(model.reminderScheduled ? Color.secondary : Color.orange)
+            }
+        }
+        .padding(.leading, 40)
     }
 
     // MARK: Actions
@@ -283,37 +311,5 @@ private struct StepRow<Action: View>: View {
             action
         }
         .padding(.vertical, 2)
-    }
-}
-
-private struct ReminderSection: View {
-    @Bindable var model: ReviewModel
-
-    var body: some View {
-        Section {
-            Picker("When", selection: $model.reminderLead) {
-                ForEach(ReminderPlanner.Lead.allCases, id: \.self) { Text($0.label).tag($0) }
-            }
-            if model.reminderLead == .manual {
-                DatePicker("Remind me on", selection: $model.reminderManualDate, displayedComponents: .date)
-            }
-            Button(model.reminderScheduled ? "Reminder set" : "Set reminder") { model.prepareReminder() }
-                .disabled(model.reminderScheduled)
-            if let message = model.reminderMessage {
-                Text(message).font(.caption).foregroundStyle(model.reminderScheduled ? Color.secondary : Color.orange)
-            }
-        } header: {
-            Text("Remind me to apply")
-        } footer: {
-            Text("Adds one reminder to your Reminders app. A posting with no closing date needs a date you choose.")
-        }
-        .alert("Add this reminder?", isPresented: .constant(model.pendingReminder != nil)) {
-            Button("Cancel", role: .cancel) { model.pendingReminder = nil }
-            Button("Add reminder") { Task { await model.confirmReminder() } }
-        } message: {
-            if let plan = model.pendingReminder {
-                Text("\"\(plan.title)\" will be added to Reminders, due \(ReviewModel.readable(plan.due)).")
-            }
-        }
     }
 }

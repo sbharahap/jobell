@@ -210,10 +210,12 @@ private struct PostingsSidebar: View {
     /// else on screen would say why.
     private var syncNote: some View {
         HStack(alignment: .top, spacing: 8) {
-            Image(systemName: SyncSetting.isActiveForThisProcess ? "checkmark.icloud" : "icloud.slash")
-                .foregroundStyle(SyncSetting.isActiveForThisProcess ? Theme.brand : .secondary)
+            Image(systemName: model.syncProblem != nil ? "exclamationmark.icloud" : SyncSetting.isActiveForThisProcess ? "checkmark.icloud" : "icloud.slash")
+                .foregroundStyle(model.syncProblem != nil ? .orange : SyncSetting.isActiveForThisProcess ? Theme.brand : .secondary)
             VStack(alignment: .leading, spacing: 4) {
-                if SyncSetting.isActiveForThisProcess {
+                if let problem = model.syncProblem {
+                    Text(problem).foregroundStyle(.orange)
+                } else if SyncSetting.isActiveForThisProcess {
                     Text("iCloud sync is on. Postings from your iPhone appear here once it syncs.")
                 } else {
                     Text("iCloud sync is off, so postings from your iPhone do not appear here.")

@@ -24,6 +24,7 @@ struct JobFitApp: App {
         // Says at launch whether the model is usable at all. A sandboxed app can fail here in
         // ways the command line tool never does, and without this the first symptom is a screen
         // that never stops loading.
+        SyncMonitor.start()
         log.info("launch: model availability \(String(describing: SystemLanguageModel.default.availability), privacy: .public)")
         log.info("launch: store \(KnowledgeStore.defaultURL().path, privacy: .public)")
     }

@@ -16,6 +16,11 @@ struct JobFitiOSApp: App {
     @Environment(\.scenePhase) private var phase
     @State private var tab = "posting"
 
+    init() {
+        // Before the store opens, so a sync failure at startup is caught.
+        SyncMonitor.start()
+    }
+
     var body: some Scene {
         WindowGroup {
             TabView(selection: $tab) {
