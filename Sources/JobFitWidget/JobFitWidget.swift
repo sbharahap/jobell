@@ -39,7 +39,7 @@ struct UnappliedProvider: TimelineProvider {
 
     private func load() -> UnappliedEntry {
         do {
-            let postings = try PostingStore.unapplied(at: KnowledgeStore.defaultURL()).map {
+            let postings = try PostingStore.unapplied(at: KnowledgeStore.defaultURL(), limit: 20).map {
                 UnappliedEntry.Item(
                     id: $0.id, title: $0.title, company: $0.company, deadline: $0.deadline)
             }
@@ -54,33 +54,71 @@ struct UnappliedProvider: TimelineProvider {
 
 struct UnappliedWidgetView: View {
     var entry: UnappliedEntry
+    @Environment(\.widgetFamily) private var family
+
+    /// Two rows fit a medium widget under the header; a large one takes more.
+    private var shown: [UnappliedEntry.Item] {
+        Array(entry.postings.prefix(family == .systemLarge ? 6 : 2))
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Not applied yet")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
-
-            if let error = entry.error {
-                Text(error).font(.caption2).foregroundStyle(.orange)
-            } else if entry.postings.isEmpty {
-                Text("Nothing waiting. Analyse a posting to add one.")
-                    .font(.caption2).foregroundStyle(.secondary)
-            } else {
-                ForEach(entry.postings) { posting in
-                    row(posting)
+        VStack(spacing: 0) {
+            header
+            VStack(alignment: .leading, spacing: 0) {
+                if let error = entry.error {
+                    Text(error).font(.caption2).foregroundStyle(.orange)
+                } else if entry.postings.isEmpty {
+                    Text("Nothing waiting. Analyse a posting and tap Track to add one.")
+                        .font(.caption).foregroundStyle(.secondary)
+                } else {
+                    ForEach(Array(shown.enumerated()), id: \.element.id) { index, posting in
+                        if index > 0 { Divider().padding(.vertical, 6) }
+                        row(posting)
+                    }
                 }
+                Spacer(minLength: 0)
             }
-            Spacer(minLength: 0)
+            .padding(.horizontal, 14)
+            .padding(.top, 10)
+            .padding(.bottom, 12)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .containerBackground(.fill.tertiary, for: .widget)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        // White, with the header carrying the colour: seen at a glance among other widgets.
+        .containerBackground(for: .widget) { Theme.surface }
+    }
+
+    /// Full-width JobFit blue, so the widget is recognised before it is read.
+    private var header: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "briefcase.fill")
+                .font(.caption.weight(.bold))
+            Text("JOBFIT")
+                .font(.subheadline.weight(.heavy))
+                .tracking(1.2)
+            Spacer()
+            if entry.error == nil {
+                Text(entry.postings.isEmpty ? "All done" : "\(entry.postings.count) to apply")
+                    .font(.caption.weight(.semibold))
+                    .opacity(0.9)
+            }
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 9)
+        .frame(maxWidth: .infinity)
+        .background(Theme.brand)
     }
 
     private func row(_ posting: UnappliedEntry.Item) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
+        HStack(alignment: .center, spacing: 8) {
             VStack(alignment: .leading, spacing: 1) {
-                Text(posting.company).font(.caption.weight(.medium)).lineLimit(1)
+                Text(posting.company.isEmpty ? posting.title : posting.company)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                if !posting.company.isEmpty {
+                    Text(posting.title).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
                 deadlineText(posting.deadline)
             }
             Spacer(minLength: 4)
@@ -92,7 +130,8 @@ struct UnappliedWidgetView: View {
             Button(intent: MarkAsAppliedIntent(postingID: posting.id)) {
                 Text("Done")
             }
-            .font(.caption2)
+            .font(.caption.weight(.semibold))
+            .tint(Theme.brand)
         }
     }
 
@@ -100,12 +139,12 @@ struct UnappliedWidgetView: View {
     private func deadlineText(_ deadline: Date?) -> some View {
         if let deadline {
             Text(deadline, style: .relative)
-                .font(.caption2)
+                .font(.caption2.weight(.medium))
                 .foregroundStyle(deadline < Date().addingTimeInterval(86400 * 2) ? .orange : .secondary)
         } else {
             // Brief 13: a posting with no deadline says so. Inventing a date to make the
             // layout tidy would be inventing a fact.
-            Text("no deadline").font(.caption2).foregroundStyle(.secondary)
+            Text("No deadline").font(.caption2).foregroundStyle(.secondary)
         }
     }
 }
@@ -115,9 +154,11 @@ struct JobFitWidget: Widget {
         StaticConfiguration(kind: "JobFitUnapplied", provider: UnappliedProvider()) { entry in
             UnappliedWidgetView(entry: entry)
         }
-        .configurationDisplayName("Not applied yet")
-        .description("Jobs you have analysed but not applied to, soonest deadline first.")
+        .configurationDisplayName("JobFit")
+        .description("Jobs you are tracking but have not applied to, soonest deadline first.")
         .supportedFamilies([.systemMedium, .systemLarge])
+        // The header runs edge to edge; the rows set their own padding.
+        .contentMarginsDisabled()
     }
 }
 

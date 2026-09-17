@@ -23,6 +23,9 @@ struct JobFitiOSApp: App {
                 Tab("Documents", systemImage: "folder", value: "documents") { DocumentsTab(model: model) }
                 Tab("Tracked", systemImage: "checklist", value: "tracked") { TrackedTab() }
             }
+            // Light always, by the user's choice, with JobFit blue as the tint.
+            .preferredColorScheme(.light)
+            .tint(Theme.brand)
             // One place for long work and failures, whichever tab started them.
             .overlay {
                 if case .working(let message) = model.stage {

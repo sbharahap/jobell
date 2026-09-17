@@ -31,6 +31,10 @@ struct JobFitApp: App {
     var body: some Scene {
         WindowGroup("Tailor resume") {
             ResumeReviewScreen()
+                // Light always, by the user's choice: the dark backgrounds made the resume and the
+                // suggestions hard to read.
+                .preferredColorScheme(.light)
+                .tint(Theme.brand)
         }
         .defaultSize(width: 1180, height: 820)
 
@@ -39,6 +43,8 @@ struct JobFitApp: App {
             Form { SyncSettingsView() }
                 .padding()
                 .frame(width: 460)
+                .preferredColorScheme(.light)
+                .tint(Theme.brand)
         }
     }
 }

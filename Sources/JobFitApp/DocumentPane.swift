@@ -12,8 +12,13 @@ struct DocumentPane: View {
     @Binding var editing: String?
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
+        ScrollView { page }
+            .background(Theme.canvas)
+    }
+
+    /// The sheet itself, apart from its scroll view so it can also be rendered to an image.
+    var page: some View {
+            VStack(alignment: .leading, spacing: 18) {
                 if let document = model.previewDocument {
                     header(document)
                     ForEach(Array(document.sections.enumerated()), id: \.offset) { _, section in
@@ -21,17 +26,21 @@ struct DocumentPane: View {
                     }
                 }
             }
-            .padding(30)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .background(Color(nsColor: .textBackgroundColor))
+            .padding(.horizontal, 44)
+            .padding(.vertical, 40)
+            .frame(maxWidth: 780, alignment: .leading)
+            // A sheet of paper on a grey desk: the resume reads as the document it will become.
+            .background(Theme.surface, in: .rect(cornerRadius: 4))
+            .shadow(color: .black.opacity(0.10), radius: 12, y: 4)
+            .padding(28)
+            .frame(maxWidth: .infinity)
     }
 
     private func header(_ document: ResumeDocument) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(document.name).font(.system(size: 22, weight: .semibold))
+        VStack(alignment: .leading, spacing: 6) {
+            Text(document.name).font(.system(size: 26, weight: .bold))
             Text(document.contactLines.joined(separator: "  ·  "))
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.callout).foregroundStyle(.secondary)
         }
     }
 
@@ -39,8 +48,9 @@ struct DocumentPane: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(section.title.uppercased())
                 .font(.caption.weight(.bold))
-                .foregroundStyle(.secondary)
-            Divider()
+                .tracking(0.8)
+                .foregroundStyle(Theme.brand)
+            Rectangle().fill(Theme.brand.opacity(0.35)).frame(height: 1)
             ForEach(Array(section.blocks.enumerated()), id: \.offset) { _, block in
                 blockView(block)
             }
@@ -51,20 +61,20 @@ struct DocumentPane: View {
     private func blockView(_ block: ResumeDocument.Block) -> some View {
         switch block {
         case .paragraph(let text):
-            Text(text).font(.callout)
+            Text(text).font(.body)
         case .labelled(let label, let value):
-            Text(labelledText(label: label, value: value)).font(.callout)
+            Text(labelledText(label: label, value: value)).font(.body)
         case .entry(let entry):
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(entry.heading).font(.callout.weight(.semibold))
+                    Text(entry.heading).font(.body.weight(.semibold))
                     Spacer()
                     if let dates = entry.dates {
-                        Text(dates).font(.caption).foregroundStyle(.secondary)
+                        Text(dates).font(.callout).foregroundStyle(.secondary)
                     }
                 }
                 if let subheading = entry.subheading {
-                    Text(subheading).font(.caption).foregroundStyle(.secondary)
+                    Text(subheading).font(.callout).italic().foregroundStyle(.secondary)
                 }
                 ForEach(entry.bullets, id: \.slotID) { bullet in
                     bulletView(bullet)
@@ -89,16 +99,22 @@ struct DocumentPane: View {
             JustifiedText(text: bullet.text, font: .preferredFont(forTextStyle: .body))
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.vertical, 3)
-        .padding(.horizontal, 6)
-        .background(SuggestionStyle.background(for: suggestion?.status), in: .rect(cornerRadius: 4))
+        .padding(.vertical, 4)
+        .padding(.horizontal, 8)
+        .background(SuggestionStyle.background(for: suggestion?.status), in: .rect(cornerRadius: 6))
         .overlay(alignment: .leading) {
             if let suggestion {
                 // A coloured edge rather than a filled block: the state has to be visible
                 // without making the sentence itself harder to read.
-                Rectangle()
+                RoundedRectangle(cornerRadius: 2)
                     .fill(SuggestionStyle.accent(for: suggestion.status))
                     .frame(width: 3)
+            }
+        }
+        .overlay {
+            // The line whose card is selected, so the eye can move between page and margin.
+            if let suggestion, editing == suggestion.id {
+                RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.brand, lineWidth: 2)
             }
         }
         .contentShape(.rect)

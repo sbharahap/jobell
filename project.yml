@@ -43,6 +43,7 @@ targets:
       - path: Sources/JobFitWidget
         excludes:
           - Info.plist
+      - path: Sources/JobFitShared/Theme.swift
     dependencies:
       - target: JobFitKit
     settings:
@@ -137,6 +138,7 @@ targets:
         excludes:
           - Info.plist
           - JobFitWidget.entitlements
+      - path: Sources/JobFitShared/Theme.swift
     dependencies:
       - target: JobFitKit
     settings:

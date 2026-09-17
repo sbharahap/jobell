@@ -18,7 +18,7 @@ final class ShareViewController: UIViewController {
         let root = ShareView(state: state) { [weak self] in
             self?.extensionContext?.completeRequest(returningItems: nil)
         }
-        let host = UIHostingController(rootView: root)
+        let host = UIHostingController(rootView: root.preferredColorScheme(.light).tint(Theme.brand))
         addChild(host)
         host.view.frame = view.bounds
         host.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
