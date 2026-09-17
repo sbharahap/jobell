@@ -211,11 +211,15 @@ struct PostingTab: View {
                 }
             }
             StepRow(number: 4, title: "Tailor your resume on your Mac",
-                    detail: model.syncProblem
-                        ?? (SyncSetting.isActiveForThisProcess
-                            ? "This posting is saved. Open JobFit on your Mac and pick it from the list on the left."
-                            : "Turn on iCloud sync in Documents, here and on your Mac, so this posting shows up there."),
-                    done: false) { EmptyView() }
+                    detail: "Send it to your Mac with AirDrop. JobFit on the Mac picks it up from Downloads with the analysis, so it is not read again.",
+                    done: false) {
+                if let file = model.postingFile(id: model.openPostingID) {
+                    ShareLink(item: file, preview: SharePreview(file.transfer.fileName)) {
+                        Text("Send")
+                    }
+                    .buttonStyle(.bordered)
+                }
+            }
         } header: {
             Text("What to do next")
         }

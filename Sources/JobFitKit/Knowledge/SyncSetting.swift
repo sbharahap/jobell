@@ -47,7 +47,10 @@ enum SharedContainer {
     static func container(at url: URL) throws -> ModelContainer {
         lock.lock(); defer { lock.unlock() }
         if let existing = cache[url] { return existing }
+        // Never for a store named by JOBFIT_STORE: that is a scratch copy for a test, and
+        // mirroring it would upload the copy's rows beside the real ones.
         let syncs = SyncSetting.isActiveForThisProcess && url == KnowledgeStore.defaultURL()
+            && (ProcessInfo.processInfo.environment["JOBFIT_STORE"] ?? "").isEmpty
         let configuration = ModelConfiguration(
             url: url,
             cloudKitDatabase: syncs ? .private(SyncSetting.cloudKitContainer) : .none)

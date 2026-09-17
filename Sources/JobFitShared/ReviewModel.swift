@@ -455,6 +455,30 @@ final class ReviewModel {
         refreshSavedPostings()
     }
 
+    // MARK: - AirDrop
+
+    /// The posting ready to send, or nil when it has no stored analysis to send.
+    func postingFile(id: String?) -> PostingFile? {
+        guard let id, let transfer = try? PostingTransfer.make(id: id, at: KnowledgeStore.defaultURL()) else { return nil }
+        return PostingFile(transfer: transfer)
+    }
+
+    /// Adds a posting received as a `.jobfit` file and returns it, for the caller to open. The
+    /// caller decides, because opening it while suggestions are under review would discard them.
+    func receivePosting(at url: URL) -> PostingSnapshot? {
+        do {
+            let transfer = try PostingTransfer.decode(Data(contentsOf: url))
+            let id = try transfer.save(at: KnowledgeStore.defaultURL())
+            log.info("airdrop: received \(url.lastPathComponent, privacy: .public)")
+            WidgetCenter.shared.reloadAllTimelines()
+            refreshSavedPostings()
+            return savedPostings.first { $0.id == id }
+        } catch {
+            postingMessage = "Could not open \(url.lastPathComponent): \((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)"
+            return nil
+        }
+    }
+
     func markApplied(_ posting: PostingSnapshot) {
         do {
             try PostingStore.markApplied(id: posting.id, at: KnowledgeStore.defaultURL())

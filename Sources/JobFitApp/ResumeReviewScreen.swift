@@ -39,14 +39,25 @@ struct ResumeReviewScreen: View {
             .toolbar { toolbar }
         }
         .frame(minWidth: 1000, minHeight: 640)
-        .task { model.refreshSavedPostings() }
+        .task {
+            model.refreshSavedPostings()
+            receiveFromDownloads()
+        }
         // Postings from the iPhone arrive while the window is open, through sync.
         .onReceive(NotificationCenter.default.publisher(for: .NSPersistentStoreRemoteChange).receive(on: RunLoop.main)) { _ in
             model.refreshSavedPostings()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             model.refreshSavedPostings()
+            receiveFromDownloads()
         }
+        // A .jobfit file opened from Finder or from the AirDrop notification.
+        .onOpenURL { url in
+            guard url.isFileURL, let posting = model.receivePosting(at: url) else { return }
+            AirDropInbox.markSeen(url)
+            open(posting)
+        }
+        .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
         .alert("Open another posting?", isPresented: .constant(pendingOpen != nil)) {
             Button("Keep reviewing", role: .cancel) { pendingOpen = nil }
             Button("Open") {
@@ -56,6 +67,16 @@ struct ResumeReviewScreen: View {
         } message: {
             Text("The suggestions you are reviewing were drafted for the current posting, and your decisions on them are not kept.")
         }
+    }
+
+    /// AirDrop puts what the iPhone sends in Downloads. Each new .jobfit file there is added once;
+    /// the newest is opened.
+    private func receiveFromDownloads() {
+        let received = AirDropInbox.newFiles().compactMap { url -> PostingSnapshot? in
+            defer { AirDropInbox.markSeen(url) }
+            return model.receivePosting(at: url)
+        }
+        if let latest = received.last { open(latest) }
     }
 
     private var isReviewing: Bool {
@@ -206,27 +227,27 @@ private struct PostingsSidebar: View {
         posting.company.isEmpty ? (posting.title.isEmpty ? "this posting" : posting.title) : posting.company
     }
 
-    /// Says where iPhone postings come from, because without sync they never arrive and nothing
-    /// else on screen would say why.
+    /// Says how iPhone postings get here, because nothing else on screen would.
     private var syncNote: some View {
-        HStack(alignment: .top, spacing: 8) {
-            Image(systemName: model.syncProblem != nil ? "exclamationmark.icloud" : SyncSetting.isActiveForThisProcess ? "checkmark.icloud" : "icloud.slash")
-                .foregroundStyle(model.syncProblem != nil ? .orange : SyncSetting.isActiveForThisProcess ? Theme.brand : .secondary)
-            VStack(alignment: .leading, spacing: 4) {
-                if let problem = model.syncProblem {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 8) {
+                Image(systemName: "iphone.and.arrow.forward")
+                    .foregroundStyle(Theme.brand)
+                Text("From your iPhone: tap Send in step 4 of a posting and choose this Mac under AirDrop. It appears here by itself.")
+            }
+            if let problem = model.syncProblem {
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "exclamationmark.icloud").foregroundStyle(.orange)
                     Text(problem).foregroundStyle(.orange)
-                } else if SyncSetting.isActiveForThisProcess {
-                    Text("iCloud sync is on. Postings from your iPhone appear here once it syncs.")
-                } else {
-                    Text("iCloud sync is off, so postings from your iPhone do not appear here.")
-                    SettingsLink { Text("Turn it on in Settings") }
-                        .buttonStyle(.link)
                 }
             }
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
         }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        // No fixedSize here. The inset is measured at a near-zero width at some point, and a
+        // fixed height taken from that measurement - one character per line, 3,500 points tall -
+        // became the window's minimum: the sidebar and the page were laid out far off screen and
+        // the sidebar looked empty.
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(.bar)
@@ -830,5 +851,41 @@ private struct Editor: View {
                 }
             }
             .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(Color.black.opacity(0.06)) }
+    }
+}
+
+/// The `.jobfit` files AirDrop has left in Downloads that have not been taken in yet.
+///
+/// A file is remembered by name and modification time rather than deleted: it is the user's
+/// Downloads folder, and a posting removed from the list later must not come back from a file
+/// already read.
+enum AirDropInbox {
+    static let seenKey = "receivedPostingFiles"
+
+    static func newFiles() -> [URL] {
+        guard let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first,
+              let files = try? FileManager.default.contentsOfDirectory(
+                at: downloads, includingPropertiesForKeys: [.contentModificationDateKey])
+        else { return [] }
+        let seen = Set(UserDefaults.standard.stringArray(forKey: seenKey) ?? [])
+        return files
+            .filter { $0.pathExtension.lowercased() == "jobfit" && !seen.contains(key(for: $0)) }
+            .sorted { modified($0) < modified($1) }
+    }
+
+    static func markSeen(_ url: URL) {
+        var seen = UserDefaults.standard.stringArray(forKey: seenKey) ?? []
+        let key = key(for: url)
+        guard !seen.contains(key) else { return }
+        seen.append(key)
+        UserDefaults.standard.set(Array(seen.suffix(500)), forKey: seenKey)
+    }
+
+    private static func modified(_ url: URL) -> Date {
+        (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+    }
+
+    private static func key(for url: URL) -> String {
+        "\(url.lastPathComponent)|\(modified(url).timeIntervalSince1970)"
     }
 }

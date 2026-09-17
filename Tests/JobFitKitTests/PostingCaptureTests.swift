@@ -177,3 +177,79 @@ struct PostingCaptureTests {
         #expect(record.source == "screenshot")
     }
 }
+
+/// The AirDrop route from the iPhone to the Mac (decided 2026-09-17).
+@Suite("Posting transfer")
+struct PostingTransferTests {
+    private func extraction(company: String? = "Gojek", title: String? = "AI Engineer") -> JobExtraction {
+        JobExtraction(
+            title: title, company: company, workplaceType: nil, remoteScope: nil, country: nil,
+            regionLabel: nil, eligibility: .unclear, eligibilitySignals: [], employmentType: nil,
+            seniority: nil, salaryMin: nil, salaryMax: nil, currency: nil, salaryPeriod: .unspecified,
+            applyDeadline: "2026-10-01", requiredSkills: ["PyTorch"], preferredSkills: [],
+            responsibilities: [], applyURL: nil, confidenceByField: [:],
+            eligibilityDecision: EligibilityDecision(
+                outcome: .pass, eligibility: .unclear, regionCoverage: nil, reason: "", signals: []),
+            eligibilityDowngrade: nil)
+    }
+
+    private func store() -> URL {
+        URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("transfer-\(UUID().uuidString).store")
+    }
+
+    @Test("a posting sent from one store arrives whole in another")
+    func roundTrip() throws {
+        let phone = store(), mac = store()
+        let record = PostingCapture.record(from: extraction(), source: "posting text", sourceKind: "screenshot",
+                                           refusedStages: ["eligibility"])
+        try PostingStore.track(record, at: phone)
+        try PostingStore.setReminder("EXT-1", forPostingID: record.id, at: phone)
+
+        let data = try PostingTransfer.make(id: record.id, at: phone).encoded()
+        let id = try PostingTransfer.decode(data).save(at: mac)
+
+        #expect(id == record.id)
+        let received = try #require(try PostingStore.snapshot(id: id, at: mac))
+        #expect(received.isTracked)
+        #expect(received.reminderID == "EXT-1")
+        let capture = try #require(try PostingStore.capture(id: id, at: mac))
+        #expect(capture.postingText == "posting text")
+        #expect(capture.extraction.requiredSkills == ["PyTorch"])
+        #expect(capture.refusedStages == ["eligibility"])
+    }
+
+    /// Sending an older copy must not undo what the Mac already knows.
+    @Test("receiving a posting never marks it unapplied or untracked")
+    func progressOnlyMovesForward() throws {
+        let mac = store()
+        let record = PostingCapture.record(from: extraction(), source: "same", sourceKind: "paste")
+        try PostingStore.track(record, at: mac)
+        try PostingStore.markApplied(id: record.id, at: mac)
+
+        var older = try PostingTransfer.make(id: record.id, at: mac)
+        older.isTracked = false
+        older.appliedAt = nil
+        try older.save(at: mac)
+
+        let snapshot = try #require(try PostingStore.snapshot(id: record.id, at: mac))
+        #expect(snapshot.isTracked)
+        #expect(snapshot.appliedAt != nil)
+    }
+
+    @Test("a file from a newer JobFit is named as newer, not as damaged")
+    func newerFormat() {
+        let data = Data(#"{"format": 99}"#.utf8)
+        #expect(throws: PostingTransfer.TransferError.self) { try PostingTransfer.decode(data) }
+        do { _ = try PostingTransfer.decode(data) } catch {
+            #expect((error as? PostingTransfer.TransferError).map { if case .newerFormat = $0 { true } else { false } } == true)
+        }
+    }
+
+    @Test("the file name comes from the posting, without characters a name cannot hold")
+    func fileName() throws {
+        let transfer = PostingTransfer(
+            format: 1, postingText: "", kind: "paste", extraction: extraction(company: "A/B: Labs", title: "ML Engineer"),
+            refusedStages: [], isTracked: false, appliedAt: nil, reminderID: nil, capturedAt: Date(), capturedOn: "iPhone")
+        #expect(transfer.fileName == "AB Labs - ML Engineer.jobfit")
+    }
+}

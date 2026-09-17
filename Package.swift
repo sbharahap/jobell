@@ -17,7 +17,7 @@ let package = Package(
             name: "JobFitApp",
             dependencies: ["JobFitKit"],
             path: "Sources",
-            exclude: ["JobFitApp/JobFit.entitlements"],
+            exclude: ["JobFitApp/JobFit.entitlements", "JobFitApp/Info.plist"],
             sources: ["JobFitApp", "JobFitShared"]
         ),
         .executableTarget(name: "jobfit-eval", dependencies: ["JobFitKit"]),

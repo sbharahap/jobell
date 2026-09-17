@@ -22,5 +22,25 @@
 	<array>
 		<string>remote-notification</string>
 	</array>
+	<key>UTExportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.json</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>JobFit posting</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.sbharahap.jobfit.posting</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>jobfit</string>
+				</array>
+			</dict>
+		</dict>
+	</array>
 </dict>
 </plist>

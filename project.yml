@@ -67,8 +67,29 @@ targets:
   JobFit:
     type: application
     platform: macOS
+    # Merged with the generated Info.plist. The .jobfit type is what AirDrop from the iPhone
+    # carries, and owning it is what makes the file open in JobFit.
+    info:
+      path: Sources/JobFitApp/Info.plist
+      properties:
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: com.sbharahap.jobfit.posting
+            UTTypeDescription: JobFit posting
+            UTTypeConformsTo: [public.json]
+            UTTypeTagSpecification:
+              public.filename-extension: [jobfit]
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: JobFit posting
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Owner
+            LSItemContentTypes: [com.sbharahap.jobfit.posting]
+        NSDownloadsFolderUsageDescription: >-
+          JobFit looks in Downloads for postings you send from your iPhone with AirDrop.
+          It reads only .jobfit files and never changes or deletes anything there.
     sources:
       - path: Sources/JobFitApp
+        excludes:
+          - Info.plist
       - path: Sources/JobFitShared
     dependencies:
       - target: JobFitKit
@@ -171,6 +192,13 @@ targets:
       path: Sources/JobFitiOS/Info.plist
       properties:
         UIBackgroundModes: [remote-notification]
+        # The file "Send" hands to AirDrop (see the Mac target).
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: com.sbharahap.jobfit.posting
+            UTTypeDescription: JobFit posting
+            UTTypeConformsTo: [public.json]
+            UTTypeTagSpecification:
+              public.filename-extension: [jobfit]
     sources:
       - path: Sources/JobFitiOS
         excludes:

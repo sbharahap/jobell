@@ -54,6 +54,13 @@ struct PostingsTab: View {
                         row(posting)
                     }
                     .tint(.primary)
+                    .contextMenu {
+                        if let file = model.postingFile(id: posting.id) {
+                            ShareLink(item: file, preview: SharePreview(file.transfer.fileName)) {
+                                Label("Send to Mac", systemImage: "laptopcomputer.and.arrow.down")
+                            }
+                        }
+                    }
                     .swipeActions(edge: .trailing) {
                         Button("Remove", role: .destructive) { pendingDelete = posting }
                             .tint(.red)
