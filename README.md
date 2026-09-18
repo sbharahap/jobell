@@ -26,9 +26,9 @@ export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 
 | path | what it is |
 |---|---|
-| `Sources/JobFitKit` | the library: extraction, eligibility, OCR, validators |
-| `Sources/jobfit-eval` | CLI that calls the real on-device model; the harness runs through it |
-| `Tests/JobFitKitTests` | unit tests for the deterministic parts |
+| `Sources/JobellKit` | the library: extraction, eligibility, OCR, validators |
+| `Sources/jobell-eval` | CLI that calls the real on-device model; the harness runs through it |
+| `Tests/JobellKitTests` | unit tests for the deterministic parts |
 | `schema/fields.json` | the enum vocabulary, shared by Swift, the labeler, and the harness |
 | `labeler/` | local labeling tool |
 | `harness/` | corpus fetcher and eval harness |
@@ -41,7 +41,7 @@ export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 ```sh
 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift build
 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test
-DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer ./.build/debug/jobfit-eval --check
+DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer ./.build/debug/jobell-eval --check
 ```
 
 `--check` prints `available` when the on-device model is ready.
@@ -109,12 +109,12 @@ produced them. Re-run after any prompt change and keep both files: the trend is 
 ## Single posting
 
 ```sh
-./.build/debug/jobfit-eval --text posting.txt
-./.build/debug/jobfit-eval --image screenshot.png
-./.build/debug/jobfit-eval --image page1.png page2.png page3.png   # a carousel
-./.build/debug/jobfit-eval --ocr screenshot.png                    # OCR only
-./.build/debug/jobfit-eval --budget page1.png page2.png            # token budget per stage
-./.build/debug/jobfit-eval --detect page1.png page2.png            # detected language
+./.build/debug/jobell-eval --text posting.txt
+./.build/debug/jobell-eval --image screenshot.png
+./.build/debug/jobell-eval --image page1.png page2.png page3.png   # a carousel
+./.build/debug/jobell-eval --ocr screenshot.png                    # OCR only
+./.build/debug/jobell-eval --budget page1.png page2.png            # token budget per stage
+./.build/debug/jobell-eval --detect page1.png page2.png            # detected language
 ```
 
 ## The app
@@ -125,7 +125,7 @@ diff and is never edited by hand:
 ```sh
 xcodegen generate
 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer \
-  xcodebuild -project JobFit.xcodeproj -scheme JobFit build
+  xcodebuild -project Jobell.xcodeproj -scheme Jobell build
 ```
 
 `xcodegen` reads the source tree at generation time, so run it again after adding a file or the
@@ -143,10 +143,10 @@ written in the collective voice is flagged too.
 ## Knowledge base
 
 ```sh
-./.build/debug/jobfit-eval --ingest datasets/documents   # extract, chunk, embed, store
-./.build/debug/jobfit-eval --search "experience with PyTorch"
-./.build/debug/jobfit-eval --chunk <file>                # inspect chunking only
-./.build/debug/jobfit-eval --tokens <file>               # words vs tokens per chunk
+./.build/debug/jobell-eval --ingest datasets/documents   # extract, chunk, embed, store
+./.build/debug/jobell-eval --search "experience with PyTorch"
+./.build/debug/jobell-eval --chunk <file>                # inspect chunking only
+./.build/debug/jobell-eval --tokens <file>               # words vs tokens per chunk
 ```
 
 Documents go in `datasets/documents/` as PDF, txt or Markdown. The originals are never modified.
@@ -177,7 +177,7 @@ python3 harness/run_retrieval_eval.py --weight 0.8
 ## Measuring retrieval
 
 ```sh
-./.build/debug/jobfit-eval --export-chunks
+./.build/debug/jobell-eval --export-chunks
 python3 labeler/server.py          # open http://127.0.0.1:8765/retrieval
 python3 harness/run_retrieval_eval.py
 ```
@@ -189,7 +189,7 @@ measured: a ranking that suggested its own answers would prove nothing.
 ## Skill matching
 
 ```sh
-printf 'Computer Vision\nKubernetes\n' | ./.build/debug/jobfit-eval --judge x
+printf 'Computer Vision\nKubernetes\n' | ./.build/debug/jobell-eval --judge x
 ```
 
 Each requirement gets its own model call, judged only against the passages retrieved for it. The
@@ -247,8 +247,8 @@ LaTeX resolves those relative to the file it compiles.
 
 ```sh
 brew install tectonic     # no administrator password, single binary
-./.build/debug/jobfit-eval --latex-pdf datasets/templates/resume.tex out.pdf
-./.build/debug/jobfit-eval --slot-check datasets/templates/resume.tex
+./.build/debug/jobell-eval --latex-pdf datasets/templates/resume.tex out.pdf
+./.build/debug/jobell-eval --slot-check datasets/templates/resume.tex
 ```
 
 `--slot-check` verifies the invariant everything else rests on: the parser that produces the
@@ -272,8 +272,8 @@ it will take before the user starts reviewing.
 ## Native export
 
 ```sh
-./.build/debug/jobfit-eval --parse-resume datasets/templates/resume.tex
-./.build/debug/jobfit-eval --render-pdf   datasets/templates/resume.tex out.pdf
+./.build/debug/jobell-eval --parse-resume datasets/templates/resume.tex
+./.build/debug/jobell-eval --render-pdf   datasets/templates/resume.tex out.pdf
 ```
 
 The PDF is drawn directly with Core Text. No LaTeX engine, nothing for a user to install, and

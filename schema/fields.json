@@ -1,5 +1,5 @@
 {
-  "_comment": "Single source of truth for enum vocabularies. Swift enums are asserted against this file by JobFitKitTests/SchemaParityTests.swift. The labeler and the eval harness read it directly. Never edit one side alone.",
+  "_comment": "Single source of truth for enum vocabularies. Swift enums are asserted against this file by JobellKitTests/SchemaParityTests.swift. The labeler and the eval harness read it directly. Never edit one side alone.",
   "enums": {
     "Confidence": [
       "confirmed",

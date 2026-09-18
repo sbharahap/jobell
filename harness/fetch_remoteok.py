@@ -59,7 +59,7 @@ def main(limit=400):
     legal, rows, seen = None, [], set()
     for tag in TAGS:
         url = f"{FEED}?tag={tag}" if tag else FEED
-        req = urllib.request.Request(url, headers={"User-Agent": "jobfit-eval-corpus/0.1"})
+        req = urllib.request.Request(url, headers={"User-Agent": "jobell-eval-corpus/0.1"})
         try:
             with urllib.request.urlopen(req, timeout=30) as r:
                 payload = json.load(r)

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Eval harness for Set A (screenshots) and Set D (full text).
 
-Runs the real on-device model. Every model call goes through the `jobfit-eval` Swift binary,
-which uses the same JobFitKit code the app uses, so these numbers describe the model that
+Runs the real on-device model. Every model call goes through the `jobell-eval` Swift binary,
+which uses the same JobellKit code the app uses, so these numbers describe the model that
 actually ships rather than a stand-in (brief 2.2).
 
 Python does the parts Python is good at: reading labels, comparing, and computing metrics.
@@ -23,7 +23,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SCHEMA = json.loads((ROOT / "schema" / "fields.json").read_text())
-BINARY = ROOT / ".build" / "debug" / "jobfit-eval"
+BINARY = ROOT / ".build" / "debug" / "jobell-eval"
 REPORTS = ROOT / "reports"
 
 # The labeling form collects every one of these, but a field may be marked `scored: false` in

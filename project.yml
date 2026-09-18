@@ -1,4 +1,4 @@
-name: JobFit
+name: Jobell
 
 # The app is defined here rather than in a binary .xcodeproj so it stays readable, reviewable in
 # a diff, and regenerable with `xcodegen generate`.
@@ -12,96 +12,98 @@ options:
 targets:
   # A real framework target rather than the app compiling the library's files directly.
   #
-  # Compiling them in worked, but made `import JobFitKit` a compile error, and that import is
+  # Compiling them in worked, but made `import JobellKit` a compile error, and that import is
   # the natural thing for a person or for Xcode's own fix-it to add back. It did come back, and
   # the build broke. A framework makes the import correct, so nothing has to remember not to
   # write it.
   #
   # Not a local Swift package: the package would sit in the directory holding the .xcodeproj,
   # and Xcode could then build the app but never run it.
-  JobFitKit:
+  JobellKit:
     type: framework
     # One framework for both apps, so the validators the Mac is measured against are the ones
     # the iPhone runs (brief 18: one code base).
     platform: auto
     supportedDestinations: [macOS, iOS]
     sources:
-      - path: Sources/JobFitKit
+      - path: Sources/JobellKit
     settings:
       base:
-        PRODUCT_NAME: JobFitKit
+        PRODUCT_NAME: JobellKit
         GENERATE_INFOPLIST_FILE: YES
         SWIFT_VERSION: "6.0"
         DEFINES_MODULE: YES
 
   # The widget is a separate process with its own bundle, which is why the store has to live
   # in a shared group container rather than in either one's own sandbox (brief 17).
-  JobFitWidget:
+  JobellWidget:
     type: app-extension
     platform: macOS
     sources:
-      - path: Sources/JobFitWidget
+      - path: Sources/JobellWidget
         excludes:
           - Info.plist
-      - path: Sources/JobFitShared/Theme.swift
+      - path: Sources/JobellShared/Theme.swift
     dependencies:
-      - target: JobFitKit
+      - target: JobellKit
     settings:
       base:
-        PRODUCT_NAME: JobFitWidget
-        PRODUCT_BUNDLE_IDENTIFIER: com.sbharahap.JobFit.Widget
+        PRODUCT_NAME: JobellWidget
+        PRODUCT_BUNDLE_IDENTIFIER: com.sbharahap.Jobell.Widget
         MARKETING_VERSION: "0.1"
         CURRENT_PROJECT_VERSION: "1"
         GENERATE_INFOPLIST_FILE: NO
-        INFOPLIST_FILE: Sources/JobFitWidget/Info.plist
+        INFOPLIST_FILE: Sources/JobellWidget/Info.plist
         SWIFT_VERSION: "6.0"
         DEVELOPMENT_TEAM: 2R786KVV88
         CODE_SIGN_STYLE: Automatic
     entitlements:
-      path: Sources/JobFitWidget/JobFitWidget.entitlements
+      path: Sources/JobellWidget/JobellWidget.entitlements
       properties:
         com.apple.security.app-sandbox: true
         com.apple.security.application-groups:
+          - 2R786KVV88.group.com.sbharahap.Jobell
+          # The group this app wrote to as JobFit, so what was indexed then can be brought over.
           - 2R786KVV88.group.com.sbharahap.JobFit
 
-  JobFit:
+  Jobell:
     type: application
     platform: macOS
-    # Merged with the generated Info.plist. The .jobfit type is what AirDrop from the iPhone
-    # carries, and owning it is what makes the file open in JobFit.
+    # Merged with the generated Info.plist. The .jobell type is what AirDrop from the iPhone
+    # carries, and owning it is what makes the file open in Jobell.
     info:
-      path: Sources/JobFitApp/Info.plist
+      path: Sources/JobellApp/Info.plist
       properties:
         UTExportedTypeDeclarations:
-          - UTTypeIdentifier: com.sbharahap.jobfit.posting
-            UTTypeDescription: JobFit posting
+          - UTTypeIdentifier: com.sbharahap.jobell.posting
+            UTTypeDescription: Jobell posting
             UTTypeConformsTo: [public.json]
             UTTypeTagSpecification:
-              public.filename-extension: [jobfit]
+              public.filename-extension: [jobell]
         CFBundleDocumentTypes:
-          - CFBundleTypeName: JobFit posting
+          - CFBundleTypeName: Jobell posting
             CFBundleTypeRole: Viewer
             LSHandlerRank: Owner
-            LSItemContentTypes: [com.sbharahap.jobfit.posting]
+            LSItemContentTypes: [com.sbharahap.jobell.posting]
         NSDownloadsFolderUsageDescription: >-
-          JobFit looks in Downloads for postings you send from your iPhone with AirDrop.
-          It reads only .jobfit files and never changes or deletes anything there.
+          Jobell looks in Downloads for postings you send from your iPhone with AirDrop.
+          It reads only .jobell files and never changes or deletes anything there.
     sources:
-      - path: Sources/JobFitApp
+      - path: Sources/JobellApp
         excludes:
           - Info.plist
-      - path: Sources/JobFitShared
+      - path: Sources/JobellShared
     dependencies:
-      - target: JobFitKit
+      - target: JobellKit
         embed: true
-      - target: JobFitWidget
+      - target: JobellWidget
     settings:
       base:
         # Hardened runtime is off. It is only needed for notarised distribution, and combined
         # with the ad-hoc signature a development build gets, it stops Xcode's debugger
         # attaching: the app launches fine from Finder and Run fails, which is exactly the
         # symptom it produced here.
-        PRODUCT_NAME: JobFit
+        PRODUCT_NAME: Jobell
         MARKETING_VERSION: "0.1"
         CURRENT_PROJECT_VERSION: "1"
         SWIFT_VERSION: "6.0"
@@ -110,10 +112,10 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
         # Shown in the system permission prompt. Says what the app will write and what it will
-        # not read, because "JobFit would like to access your reminders" on its own tells the
+        # not read, because "Jobell would like to access your reminders" on its own tells the
         # user nothing about which direction the data flows (brief 0.4).
         INFOPLIST_KEY_NSRemindersFullAccessUsageDescription: >-
-          JobFit adds a reminder before a job's closing date, and only when you ask for one.
+          Jobell adds a reminder before a job's closing date, and only when you ask for one.
           It never reads your existing reminders.
     # Without an explicit scheme, Xcode invents one per user on first open and it is not shared,
     # so a fresh clone has nothing to press Run on.
@@ -121,7 +123,7 @@ targets:
       testTargets: []
       configVariants: []
     entitlements:
-      path: Sources/JobFitApp/JobFit.entitlements
+      path: Sources/JobellApp/Jobell.entitlements
       properties:
         # Not sandboxed, deliberately. The sandbox hides /opt/homebrew from the app, so
         # PDFExporter.locateEngine finds no LaTeX engine and export falls back to the native
@@ -141,79 +143,82 @@ targets:
         # The widget runs in its own process, so the store has to live somewhere both can
         # reach. The team prefix is part of the identifier (brief 17).
         com.apple.security.application-groups:
+          - 2R786KVV88.group.com.sbharahap.Jobell
+          # The group this app wrote to as JobFit, so what was indexed then can be brought over.
           - 2R786KVV88.group.com.sbharahap.JobFit
         # iCloud sync (brief 18): the user's private CloudKit database, used only when they turn
         # sync on. Push lets changes from the other device arrive without a relaunch.
         com.apple.developer.icloud-container-identifiers:
-          - iCloud.com.sbharahap.JobFit
+          - iCloud.com.sbharahap.Jobell
         com.apple.developer.icloud-services:
           - CloudKit
         com.apple.developer.aps-environment: development
 
   # The iPhone widget: the same source and the same intent as the Mac's, in an iOS bundle.
-  JobFitWidgetiOS:
+  JobellWidgetiOS:
     type: app-extension
     platform: iOS
     sources:
-      - path: Sources/JobFitWidget
+      - path: Sources/JobellWidget
         excludes:
           - Info.plist
-          - JobFitWidget.entitlements
-      - path: Sources/JobFitShared/Theme.swift
+          - JobellWidget.entitlements
+      - path: Sources/JobellShared/Theme.swift
     dependencies:
-      - target: JobFitKit
+      - target: JobellKit
     settings:
       base:
-        PRODUCT_NAME: JobFitWidget
-        PRODUCT_BUNDLE_IDENTIFIER: com.sbharahap.JobFit.Widget
+        PRODUCT_NAME: JobellWidget
+        PRODUCT_BUNDLE_IDENTIFIER: com.sbharahap.Jobell.Widget
         MARKETING_VERSION: "0.1"
         CURRENT_PROJECT_VERSION: "1"
         GENERATE_INFOPLIST_FILE: NO
-        INFOPLIST_FILE: Sources/JobFitWidget/Info.plist
+        INFOPLIST_FILE: Sources/JobellWidget/Info.plist
         SWIFT_VERSION: "6.0"
         DEVELOPMENT_TEAM: 2R786KVV88
         CODE_SIGN_STYLE: Automatic
         TARGETED_DEVICE_FAMILY: "1"
     entitlements:
-      path: Sources/JobFitiOS/JobFitWidgetiOS.entitlements
+      path: Sources/JobelliOS/JobellWidgetiOS.entitlements
       properties:
         # iOS requires the "group." prefix; see KnowledgeStore.appGroupIdentifier.
         com.apple.security.application-groups:
+          - group.com.sbharahap.Jobell
           - group.com.sbharahap.JobFit
 
   # The iPhone app (brief 18). Same bundle identifier as the Mac app, which Apple treats as one
   # app on two platforms - the shape iCloud sync will want.
-  JobFitiOS:
+  JobelliOS:
     type: application
     platform: iOS
     # Merged with the generated Info.plist. Remote notifications let CloudKit deliver the other
     # device's changes while the app is in the background.
     info:
-      path: Sources/JobFitiOS/Info.plist
+      path: Sources/JobelliOS/Info.plist
       properties:
         UIBackgroundModes: [remote-notification]
         # The file "Send" hands to AirDrop (see the Mac target).
         UTExportedTypeDeclarations:
-          - UTTypeIdentifier: com.sbharahap.jobfit.posting
-            UTTypeDescription: JobFit posting
+          - UTTypeIdentifier: com.sbharahap.jobell.posting
+            UTTypeDescription: Jobell posting
             UTTypeConformsTo: [public.json]
             UTTypeTagSpecification:
-              public.filename-extension: [jobfit]
+              public.filename-extension: [jobell]
     sources:
-      - path: Sources/JobFitiOS
+      - path: Sources/JobelliOS
         excludes:
           - "*.entitlements"
           - Info.plist
-      - path: Sources/JobFitShared
+      - path: Sources/JobellShared
     dependencies:
-      - target: JobFitKit
+      - target: JobellKit
         embed: true
-      - target: JobFitWidgetiOS
-      - target: JobFitShareiOS
+      - target: JobellWidgetiOS
+      - target: JobellShareiOS
     settings:
       base:
-        PRODUCT_NAME: JobFit
-        PRODUCT_BUNDLE_IDENTIFIER: com.sbharahap.JobFit
+        PRODUCT_NAME: Jobell
+        PRODUCT_BUNDLE_IDENTIFIER: com.sbharahap.Jobell
         MARKETING_VERSION: "0.1"
         CURRENT_PROJECT_VERSION: "1"
         SWIFT_VERSION: "6.0"
@@ -221,54 +226,56 @@ targets:
         DEVELOPMENT_TEAM: 2R786KVV88
         TARGETED_DEVICE_FAMILY: "1"
         GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_CFBundleDisplayName: JobFit
+        INFOPLIST_KEY_CFBundleDisplayName: Jobell
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
         INFOPLIST_KEY_NSRemindersFullAccessUsageDescription: >-
-          JobFit adds a reminder before a job's closing date, and only when you ask for one.
+          Jobell adds a reminder before a job's closing date, and only when you ask for one.
           It never reads your existing reminders.
     scheme:
       testTargets: []
       configVariants: []
     entitlements:
-      path: Sources/JobFitiOS/JobFitiOS.entitlements
+      path: Sources/JobelliOS/JobelliOS.entitlements
       properties:
         com.apple.security.application-groups:
+          - group.com.sbharahap.Jobell
           - group.com.sbharahap.JobFit
         # Same private CloudKit container as the Mac, so the two stores meet (brief 18).
         com.apple.developer.icloud-container-identifiers:
-          - iCloud.com.sbharahap.JobFit
+          - iCloud.com.sbharahap.Jobell
         com.apple.developer.icloud-services:
           - CloudKit
         aps-environment: development
 
-  # "Analyse with JobFit" in the share sheet (decision 6): analyses and tracks, then hands the
+  # "Analyse with Jobell" in the share sheet (decision 6): analyses and tracks, then hands the
   # result to the app through the app group. Photos inside the app stays the other way in.
-  JobFitShareiOS:
+  JobellShareiOS:
     type: app-extension
     platform: iOS
     sources:
-      - path: Sources/JobFitShareiOS
+      - path: Sources/JobellShareiOS
         excludes:
           - Info.plist
           - "*.entitlements"
-      - path: Sources/JobFitShared
+      - path: Sources/JobellShared
     dependencies:
-      - target: JobFitKit
+      - target: JobellKit
     settings:
       base:
-        PRODUCT_NAME: JobFitShare
-        PRODUCT_BUNDLE_IDENTIFIER: com.sbharahap.JobFit.Share
+        PRODUCT_NAME: JobellShare
+        PRODUCT_BUNDLE_IDENTIFIER: com.sbharahap.Jobell.Share
         MARKETING_VERSION: "0.1"
         CURRENT_PROJECT_VERSION: "1"
         GENERATE_INFOPLIST_FILE: NO
-        INFOPLIST_FILE: Sources/JobFitShareiOS/Info.plist
+        INFOPLIST_FILE: Sources/JobellShareiOS/Info.plist
         SWIFT_VERSION: "6.0"
         DEVELOPMENT_TEAM: 2R786KVV88
         CODE_SIGN_STYLE: Automatic
         TARGETED_DEVICE_FAMILY: "1"
     entitlements:
-      path: Sources/JobFitShareiOS/JobFitShareiOS.entitlements
+      path: Sources/JobellShareiOS/JobellShareiOS.entitlements
       properties:
         com.apple.security.application-groups:
+          - group.com.sbharahap.Jobell
           - group.com.sbharahap.JobFit

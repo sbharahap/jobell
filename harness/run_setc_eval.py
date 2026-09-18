@@ -18,7 +18,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-BINARY = ROOT / ".build" / "debug" / "jobfit-eval"
+BINARY = ROOT / ".build" / "debug" / "jobell-eval"
 CORPUS = ROOT / "datasets" / "setD" / "corpus.jsonl"
 SETB = ROOT / "datasets" / "setB" / "labels.jsonl"
 CHUNKS = ROOT / "datasets" / "retrieval" / "chunks.json"

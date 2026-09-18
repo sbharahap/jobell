@@ -188,7 +188,7 @@ class Handler(BaseHTTPRequestHandler):
         path = unquote(urlparse(self.path).path)
         if path == "/api/retrieval/chunks":
             if not RETRIEVAL["chunks"].exists():
-                return self._send(200, {"chunks": [], "error": "run jobfit-eval --export-chunks first"})
+                return self._send(200, {"chunks": [], "error": "run jobell-eval --export-chunks first"})
             return self._send(200, {"chunks": json.loads(RETRIEVAL["chunks"].read_text(encoding="utf-8"))})
         if path == "/api/retrieval/labels":
             return self._send(200, {"labels": read_jsonl(RETRIEVAL["labels"])})

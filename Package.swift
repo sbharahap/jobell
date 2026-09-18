@@ -2,25 +2,25 @@
 import PackageDescription
 
 let package = Package(
-    name: "JobFit",
+    name: "Jobell",
     platforms: [.macOS(.v26), .iOS(.v26)],
     products: [
-        .library(name: "JobFitKit", targets: ["JobFitKit"]),
-        .executable(name: "JobFitApp", targets: ["JobFitApp"]),
-        .executable(name: "jobfit-eval", targets: ["jobfit-eval"]),
+        .library(name: "JobellKit", targets: ["JobellKit"]),
+        .executable(name: "JobellApp", targets: ["JobellApp"]),
+        .executable(name: "jobell-eval", targets: ["jobell-eval"]),
     ],
     targets: [
-        .target(name: "JobFitKit"),
+        .target(name: "JobellKit"),
         // The Mac app's views plus the code it shares with the iPhone app. The app you run is
-        // built from JobFit.xcodeproj; this target keeps `swift build` compiling the same files.
+        // built from Jobell.xcodeproj; this target keeps `swift build` compiling the same files.
         .executableTarget(
-            name: "JobFitApp",
-            dependencies: ["JobFitKit"],
+            name: "JobellApp",
+            dependencies: ["JobellKit"],
             path: "Sources",
-            exclude: ["JobFitApp/JobFit.entitlements", "JobFitApp/Info.plist"],
-            sources: ["JobFitApp", "JobFitShared"]
+            exclude: ["JobellApp/Jobell.entitlements", "JobellApp/Info.plist"],
+            sources: ["JobellApp", "JobellShared"]
         ),
-        .executableTarget(name: "jobfit-eval", dependencies: ["JobFitKit"]),
-        .testTarget(name: "JobFitKitTests", dependencies: ["JobFitKit"]),
+        .executableTarget(name: "jobell-eval", dependencies: ["JobellKit"]),
+        .testTarget(name: "JobellKitTests", dependencies: ["JobellKit"]),
     ]
 )
