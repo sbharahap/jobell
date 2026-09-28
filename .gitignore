@@ -6,3 +6,11 @@ DerivedData/
 *.xcworkspace
 __pycache__/
 datasets/knowledge.store*
+
+# The author's own documents and anything that quotes them. Jobell is built around
+# personal files; they stay on the machine, never in the repository.
+datasets/documents/
+datasets/retrieval/chunks.json
+datasets/templates/resume.tex
+datasets/templates/resume-full.tex
+reports/setc-*
