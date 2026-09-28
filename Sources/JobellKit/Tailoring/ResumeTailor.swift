@@ -170,8 +170,8 @@ public struct ResumeTailor: Sendable {
                     // to zero the way extraction is (brief 2.1, dynamic profiles).
                     options: GenerationOptions(temperature: 0.3)
                 ).content
-            } catch let error as LanguageModelSession.GenerationError {
-                guard case .exceededContextWindowSize = error, kept.count > 1 else { throw error }
+            } catch {
+                guard ModelFailure.classify(error).isContextOverflow, kept.count > 1 else { throw error }
                 kept.removeLast()
             }
         }

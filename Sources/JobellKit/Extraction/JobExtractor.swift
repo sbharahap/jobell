@@ -325,43 +325,35 @@ public struct JobExtractor: Sendable {
         for attempt in 1...Self.maxGuardrailAttempts {
             do {
                 return try await work()
-            } catch let error where Self.isGuardrailRefusal(error) {
-                lastError = error
-                if attempt < Self.maxGuardrailAttempts { retries += 1 }
-            } catch let error as LanguageModelSession.GenerationError {
-                // The gate above only refuses when detection was confident, so a refusal can
-                // still arrive here on text the detector was unsure about. Same message either way.
-                if case .unsupportedLanguageOrLocale = error {
-                    throw ExtractionError.modelRefusedLanguage(
-                        stage: stage,
-                        detected: detection.displayName, confidence: detection.confidence,
-                        detectedIsListed: detection.languageCode.map(LanguageGate.modelSupports) ?? false
-                    )
-                }
-                if case .exceededContextWindowSize = error {
-                    throw ExtractionError.tooLongForContext(stage: stage, used: 0, contextSize: 4096)
-                }
-                throw ExtractionError.generationFailed(stage: stage, underlying: String(describing: error))
             } catch let error as ExtractionError {
                 // Already explained. Wrapping it in generationFailed is what put
                 // "tooLongForContext(stage: ...)" on screen instead of the sentence written for it.
                 throw error
             } catch {
-                throw ExtractionError.generationFailed(stage: stage, underlying: String(describing: error))
+                switch ModelFailure.classify(error) {
+                case .guardrail:
+                    lastError = error
+                    if attempt < Self.maxGuardrailAttempts { retries += 1 }
+                case .unsupportedLanguage:
+                    // The gate above only refuses when detection was confident, so a refusal can
+                    // still arrive here on text the detector was unsure about. Same message either way.
+                    throw ExtractionError.modelRefusedLanguage(
+                        stage: stage,
+                        detected: detection.displayName, confidence: detection.confidence,
+                        detectedIsListed: detection.languageCode.map(LanguageGate.modelSupports) ?? false
+                    )
+                case .contextOverflow(let contextSize, let tokenCount):
+                    // The model's own size, not a number written in: OS27 doubled it to 8192.
+                    throw ExtractionError.tooLongForContext(
+                        stage: stage, used: tokenCount ?? 0,
+                        contextSize: contextSize ?? SystemLanguageModel.default.contextSize)
+                case .other:
+                    throw ExtractionError.generationFailed(stage: stage, underlying: String(describing: error))
+                }
             }
         }
         _ = lastError
         throw ExtractionError.guardrailRefused(stage: stage, attempts: Self.maxGuardrailAttempts)
-    }
-
-    private static func isGuardrailRefusal(_ error: Error) -> Bool {
-        guard let generationError = error as? LanguageModelSession.GenerationError else { return false }
-        switch generationError {
-        case .guardrailViolation, .refusal:
-            return true
-        default:
-            return false
-        }
     }
 
     private func timed<T>(_ stage: String, _ work: () async throws -> T) async throws -> (T, Int) {

@@ -159,8 +159,8 @@ public struct SkillMatcher: Sendable {
                     rationale: draft.rationale,
                     droppedEvidence: hits.count - kept.count
                 )
-            } catch let error as LanguageModelSession.GenerationError {
-                guard case .exceededContextWindowSize = error, kept.count > 1 else { throw error }
+            } catch {
+                guard ModelFailure.classify(error).isContextOverflow, kept.count > 1 else { throw error }
                 kept.removeLast()
             }
         }

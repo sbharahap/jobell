@@ -29,9 +29,7 @@ enum PostingWindows {
 
     static func isOverflow(_ error: Error) -> Bool {
         if case ExtractionError.tooLongForContext = error { return true }
-        if let generation = error as? LanguageModelSession.GenerationError,
-           case .exceededContextWindowSize = generation { return true }
-        return false
+        return ModelFailure.classify(error).isContextOverflow
     }
 
     /// Splits at the line boundary nearest the middle, the second part beginning a few lines
