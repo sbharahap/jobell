@@ -1,18 +1,51 @@
-# Job Fit Agent
+# Jobell
 
-On-device job fit and application agent for iOS and macOS, built on Foundation Models.
-Analyses one job posting at a time against your own documents, then helps with the two things
-that decide whether an application happens: **tailoring your resume to the posting**, per bullet
-and always backed by evidence, and **reminding you to apply** before the deadline.
+On-device job posting analysis for iPhone and Mac, built on Apple's Foundation Models.
+Jobell reads one job posting at a time, checks it against your own documents, and helps with the
+two things that decide whether an application happens: **tailoring your resume to the posting**,
+per line and always backed by evidence from your own files, and **reminding you to apply** before
+the deadline.
 
-Work-eligibility filtering and job feeds are supporting features. They narrow the candidates;
-they are not the point.
+Capture a posting from a screenshot, a link or pasted text. It comes back as the role, the
+company, the deadline and the requirements, with each requirement checked against your resume and
+portfolio and the passage that proves it quoted. What the posting says about work permits and
+location is quoted too, never used to hide a job. Track it, get one reminder, mark it applied
+from the home screen widget, and tailor the resume on the Mac.
 
-Personal documents never leave the device. The only network calls are to public job feeds.
+Work-eligibility reading and job feeds are supporting features. They inform; they are not the
+point.
+
+Personal documents never leave the device. The only network calls are to public job pages and
+boards, each one behind a prompt that names the host. iCloud sync is optional and off by default;
+a posting can also travel from the iPhone to the Mac by AirDrop.
+
+## What is not in this repository
+
+Jobell is built around its author's own resume and portfolio, and those are not here: no
+documents, no indexed passages, no report that quotes them. `datasets/documents/` is empty, and
+the tailoring reports (`reports/setc-*`) are kept locally. Everything else - the code, the
+labeled postings, the harness and the extraction reports - is here, so every number below can be
+re-measured with your own documents in place.
+
+## Measured so far
+
+On 50 job postings labeled by hand, read from screenshots, with the OS26 on-device model:
+
+| what | number |
+|---|---|
+| title | 0.783 |
+| company | 0.674 |
+| requirement bullets caught, names and points together | 0.845 |
+| skill judgements correct (Set B, 77 labeled) | 1.00 |
+| invented skills in offered resume rewrites (Set C, 15 postings) | 0 |
+| rewrites blocked by the validators, against 46 offered | 74 |
+
+macOS 27 and iOS 27 ship a much larger on-device model, so these are due to be measured again.
 
 ## Requirements
 
-- macOS 26+, Xcode 26+, Apple Intelligence enabled (the on-device model must be downloaded)
+- macOS 26 or later and Xcode 26 or later, with Apple Intelligence on and the on-device model downloaded
+- An iPhone that supports Apple Intelligence, for the iPhone app, its widget and the share sheet
 - Python 3.11+ (standard library only, no pip installs)
 
 Xcode is not the active developer directory on this machine, so every Swift command below is
@@ -119,19 +152,28 @@ produced them. Re-run after any prompt change and keep both files: the trend is 
 
 ## The app
 
-macOS only for now. The project file is generated from `project.yml`, so it stays readable in a
-diff and is never edited by hand:
+Two apps from one source tree: the Mac app for capture, analysis and resume tailoring, and the
+iPhone app for capture, analysis, reminders and the widget. Resume review stays on the Mac, where
+a suggestion can be judged with the whole document around it.
+
+The project file is generated from `project.yml`, so it stays readable in a diff and is never
+edited by hand:
 
 ```sh
 xcodegen generate
+./scripts/install.sh              # builds the Mac app and installs the one copy the system knows
 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer \
-  xcodebuild -project Jobell.xcodeproj -scheme Jobell build
+  xcodebuild -project Jobell.xcodeproj -scheme JobelliOS -destination 'generic/platform=iOS' build
 ```
+
+The iPhone side also carries a share extension ("Analyse with Jobell" from Photos or Instagram),
+a home screen widget whose Done button runs an App Intent without opening the app, and a Send
+button that hands a posting to the Mac over AirDrop as a `.jobell` file.
 
 `xcodegen` reads the source tree at generation time, so run it again after adding a file or the
 new file is silently left out of the target.
 
-The one screen it has is the resume review from brief 16.1: the whole document on the left with
+The Mac's review screen follows brief 16.1: the whole document on the left with
 suggested lines marked, and the suggestions as cards down the right in document order. Accept,
 reject or rewrite each one; there is no accept-all, because every line is a claim about the
 person. Export unlocks only when all of them have a decision.
@@ -149,7 +191,8 @@ written in the collective voice is flagged too.
 ./.build/debug/jobell-eval --tokens <file>               # words vs tokens per chunk
 ```
 
-Documents go in `datasets/documents/` as PDF, txt or Markdown. The originals are never modified.
+Documents go in `datasets/documents/` as PDF, Word, rich text, Markdown or images. The originals
+are never modified, and that folder is not tracked by git.
 
 Chunks are cut at meaning boundaries, not at a character count: section headings, then entries
 inside a section, then bullets. The unit that matters is "project X used technology Y", and a
