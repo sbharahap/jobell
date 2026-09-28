@@ -1,0 +1,1047 @@
+{
+  "generatedAt": "2026-09-28T03:22:06.452130+00:00",
+  "summary": {
+    "labeled": 77,
+    "judged": 77,
+    "handedToUser": 0,
+    "handedToUserLabeledEvidenced": 0,
+    "handedToUserLabeledNotEvidenced": 0,
+    "accuracy": 0.948,
+    "positives": 29,
+    "recallOnEvidenced": 0.862,
+    "negatives": 48,
+    "recallOnNotEvidenced": 1,
+    "hallucinationCount": 0,
+    "hallucinationRate": 0.0,
+    "validatorDowngrades": 6,
+    "downgradeRate": 0.078,
+    "couldNotJudge": 0,
+    "hadEvidenceDropped": 1
+  },
+  "couldNotJudge": [],
+  "hallucinations": [],
+  "missed": [
+    {
+      "skill": "C++",
+      "expected": "evidenced",
+      "got": "notEvidenced",
+      "correct": false,
+      "evidenceIds": [
+        "resume#2"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "The passage lists C++, but does not show it being used or applied to a specific task, which is required to demonstrate the skill."
+    },
+    {
+      "skill": "Have a minimum 2 years of experience as an Al Engineer with a strong focus on computer vision and/or forecasting (time-series modeling).",
+      "expected": "evidenced",
+      "got": "notEvidenced",
+      "correct": false,
+      "evidenceIds": [],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "No passage states a minimum of 2 years of experience as an Al Engineer with a strong focus on computer vision and/or forecasting (time-series modeling); the passages mention experience in computer vision and related tasks but do not specify a duration or explicit focus on forecasting."
+    },
+    {
+      "skill": "LLM",
+      "expected": "evidenced",
+      "got": "notEvidenced",
+      "correct": false,
+      "evidenceIds": [],
+      "downgraded": true,
+      "droppedEvidence": 0,
+      "rationale": "The passage describes benchmarking detection architectures including YOLOv8n, YOLOv11s, and YOLOv26s for colony counting, showing specific use of YOLO models."
+    },
+    {
+      "skill": "Rust",
+      "expected": "evidenced",
+      "got": "notEvidenced",
+      "correct": false,
+      "evidenceIds": [
+        "coding-portfolio-2#39"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "The passage [coding-portfolio-2#39] mentions Rust but does not show it being used to meet the requirement of Rust; it only states its use in delivering data, without demonstrating the skill itself."
+    }
+  ],
+  "perSkill": [
+    {
+      "skill": "1-3 years of experience (including internships or research) in software engineering, machine learning, or computer vision.",
+      "expected": "evidenced",
+      "got": "evidenced",
+      "correct": true,
+      "evidenceIds": [
+        "coding-portfolio-2#3",
+        "resume#2",
+        "coding-portfolio-2#24"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "The passages show specific experience with object detection using deep learning frameworks and annotated datasets for PPE, including YOLO (Detection & Tracking), which demonstrates computer vision."
+    },
+    {
+      "skill": "AWS",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "The passages do not show any explicit use of AWS."
+    },
+    {
+      "skill": "Agile",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": true,
+      "droppedEvidence": 0,
+      "rationale": "The passages show iterative development, adaptation to user needs, and continuous improvement through field implementation, which demonstrates agility."
+    },
+    {
+      "skill": "Airflow",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [
+        "coding-portfolio-2#5",
+        "coding-portfolio-2#52",
+        "coding-portfolio-2#43",
+        "resume#10"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "The passages describe features and implementations related to facial detection, ML pipelines, and system architecture, but none explicitly mention airflow as a requirement."
+    },
+    {
+      "skill": "Angular",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [
+        "coding-portfolio-2#29",
+        "coding-portfolio-2#22",
+        "coding-portfolio-2#13",
+        "coding-portfolio-2#54",
+        "coding-portfolio-2#43",
+        "coding-portfolio-2#7",
+        "coding-portfolio-2#52"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "The passages describe various technical projects and architectures but do not include any explicit use of Angular."
+    },
+    {
+      "skill": "Azure",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "No passage explicitly mentions Azure."
+    },
+    {
+      "skill": "BS or MS in Computer Science, Electrical Engineering, Robotics, or a related field.",
+      "expected": "evidenced",
+      "got": "evidenced",
+      "correct": true,
+      "evidenceIds": [
+        "resume#7",
+        "coding-portfolio-2#1"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "The passage stating 'Bachelor of Computer Science (GPA: 3.86 / 4.00) Universitas Negeri Surabaya, Indonesia' directly shows a BS in Computer Science, which meets the requirement."
+    },
+    {
+      "skill": "Basic knowledge or skills in programming languages (e.g. Java, Python, etc.)",
+      "expected": "evidenced",
+      "got": "evidenced",
+      "correct": true,
+      "evidenceIds": [
+        "resume#1",
+        "coding-portfolio-2#1",
+        "resume#8"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "The passages show Python, TensorFlow, and other programming languages used in developing ML models and pipelines, directly supporting basic programming skills."
+    },
+    {
+      "skill": "C#",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "No passage explicitly mentions C# as a required skill or shows a specific use of it."
+    },
+    {
+      "skill": "C++",
+      "expected": "evidenced",
+      "got": "notEvidenced",
+      "correct": false,
+      "evidenceIds": [
+        "resume#2"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "The passage lists C++, but does not show it being used or applied to a specific task, which is required to demonstrate the skill."
+    },
+    {
+      "skill": "CI/CD",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "No passage shows CI/CD."
+    },
+    {
+      "skill": "CSS",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "No passage mentions CSS or demonstrates any use of it."
+    },
+    {
+      "skill": "Databricks",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [
+        "coding-portfolio-2#29",
+        "coding-portfolio-2#43",
+        "coding-portfolio-2#41",
+        "coding-portfolio-2#13"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "The passages describe applications and models involving data processing, facial recognition, and AI agents, but none explicitly mention Databricks."
+    },
+    {
+      "skill": "Docker",
+      "expected": "evidenced",
+      "got": "evidenced",
+      "correct": true,
+      "evidenceIds": [
+        "resume#3",
+        "resume#4"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "The passage [coding-portfolio-2#3] shows a direct integration of a trained object detection model with a CCTV system using Python scripts, demonstrating deployment of Docker-based integration for real-time monitoring."
+    },
+    {
+      "skill": "Experience developing Al and ML algorithms or technologies (e.g. LLM Inference, Similarity Search and VectorDBs, Guardrails, Memory) using Python, C++, C#, Java, or Golang",
+      "expected": "evidenced",
+      "got": "evidenced",
+      "correct": true,
+      "evidenceIds": [
+        "resume#1",
+        "resume#3",
+        "resume#10"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "The passages show the candidate built LLM pipelines with structured outputs and prompt-level guardrails, developed AI solutions across computer vision and NLP, and deployed end-to-end AI pipelines using Python, PyTorch, and on-device inference\u2014demonstrating experience with the specified technologies and methodologies."
+    },
+    {
+      "skill": "Experience with OpenCV.",
+      "expected": "evidenced",
+      "got": "evidenced",
+      "correct": true,
+      "evidenceIds": [
+        "resume#2"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "The passage in [resume#2] lists 'OpenCV' among the tools used, and the passage in [resume#14] describes training a YOLO detector in PyTorch, which is a computer vision task involving OpenCV."
+    },
+    {
+      "skill": "Experience with Python and deep learning frameworks such as PyTorch.",
+      "expected": "evidenced",
+      "got": "evidenced",
+      "correct": true,
+      "evidenceIds": [
+        "resume#1",
+        "coding-portfolio-2#1"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "The passage in [resume#1] states 'Skilled in Python and PyTorch', and [coding-portfolio-2#1] confirms 'Proficient in developing Machine Learning and Deep Learning models using TensorFlow and PyTorch in Python'."
+    },
+    {
+      "skill": "Familiarity with vision foundation models such as SAM, Grounding DINO, or DINO is a plus.",
+      "expected": "evidenced",
+      "got": "evidenced",
+      "correct": true,
+      "evidenceIds": [
+        "resume#9",
+        "resume#10"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "The passage in [resume#9] describes benchmarking detection architectures including FastSAM-s, CSRNet, YOLOv8n, YOLOv11s, and YOLOv26s for colony counting, and the passage in [resume#10] explicitly states selecting FastSAM-s and YOLOv26s as complementary production pipelines, which demonstrates familiarity with vision foundation models such as YOLO."
+    },
+    {
+      "skill": "FastAPI",
+      "expected": "evidenced",
+      "got": "evidenced",
+      "correct": true,
+      "evidenceIds": [
+        "resume#11",
+        "resume#1"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "The passage in [resume#11] states the pipeline served models through FastAPI, and [resume#1] confirms models are served through FastAPI."
+    },
+    {
+      "skill": "Flask",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [
+        "coding-portfolio-2#29",
+        "coding-portfolio-2#5",
+        "coding-portfolio-2#43",
+        "coding-portfolio-2#45",
+        "coding-portfolio-2#22",
+        "coding-portfolio-2#41",
+        "resume#10",
+        "resume#11",
+        "coding-portfolio-2#20"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "The passages do not show any explicit use of Flask or its integration in any project."
+    },
+    {
+      "skill": "Flutter",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [
+        "coding-portfolio-2#29",
+        "coding-portfolio-2#5",
+        "coding-portfolio-2#22",
+        "coding-portfolio-2#7",
+        "coding-portfolio-2#43",
+        "coding-portfolio-2#52",
+        "coding-portfolio-2#41",
+        "resume#11",
+        "resume#10"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "The passages do not show any use of Flutter, only other frameworks like TensorFlow, Swift, and Core ML."
+    },
+    {
+      "skill": "GCP",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": true,
+      "droppedEvidence": 0,
+      "rationale": "The passage in [resume#9] describes benchmarking detection architectures including YOLOv8n, and the passage in [resume#14] states a YOLO detector was trained in PyTorch, showing specific use of YOLO."
+    },
+    {
+      "skill": "Git",
+      "expected": "evidenced",
+      "got": "evidenced",
+      "correct": true,
+      "evidenceIds": [
+        "resume#4",
+        "resume#3"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 1,
+      "rationale": "The passage in [resume#4] lists 'Git / GitHub' as a tool used, and [resume#3] includes 'Git / GitHub' in the skills, showing explicit use of Git."
+    },
+    {
+      "skill": "Go",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "No passage shows the requirement to 'Go'."
+    },
+    {
+      "skill": "Golang",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "No passage mentions Golang or shows a specific use of it."
+    },
+    {
+      "skill": "HTML",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "No passage shows HTML or demonstrates its use in the context of the requirement."
+    },
+    {
+      "skill": "Have a minimum 2 years of experience as an Al Engineer with a strong focus on computer vision and/or forecasting (time-series modeling).",
+      "expected": "evidenced",
+      "got": "notEvidenced",
+      "correct": false,
+      "evidenceIds": [],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "No passage states a minimum of 2 years of experience as an Al Engineer with a strong focus on computer vision and/or forecasting (time-series modeling); the passages mention experience in computer vision and related tasks but do not specify a duration or explicit focus on forecasting."
+    },
+    {
+      "skill": "Java",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [
+        "coding-portfolio-2#22",
+        "resume#2"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "The passages mention Python, Swift, C++, SQL, JavaScript, and tools like TensorFlow and PyTorch, but do not explicitly state Java as a required skill."
+    },
+    {
+      "skill": "JavaScript",
+      "expected": "evidenced",
+      "got": "evidenced",
+      "correct": true,
+      "evidenceIds": [
+        "resume#2"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "The passage [resume#2] lists JavaScript among other languages, and [coding-portfolio-2#7] describes implementing Optense on an actual field, which involves JavaScript for the field-level system."
+    },
+    {
+      "skill": "Kafka",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "No passage mentions Kafka or shows any connection to it."
+    },
+    {
+      "skill": "Kubernetes",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [
+        "coding-portfolio-2#29",
+        "resume#15",
+        "coding-portfolio-2#22",
+        "coding-portfolio-2#43",
+        "coding-portfolio-2#7",
+        "coding-portfolio-2#19",
+        "resume#10",
+        "resume#11"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "No passage explicitly mentions Kubernetes or shows a direct implementation or reference to it."
+    },
+    {
+      "skill": "LLM",
+      "expected": "evidenced",
+      "got": "notEvidenced",
+      "correct": false,
+      "evidenceIds": [],
+      "downgraded": true,
+      "droppedEvidence": 0,
+      "rationale": "The passage describes benchmarking detection architectures including YOLOv8n, YOLOv11s, and YOLOv26s for colony counting, showing specific use of YOLO models."
+    },
+    {
+      "skill": "LangChain",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": true,
+      "droppedEvidence": 0,
+      "rationale": "The passage describes an AI-powered mobile application using Retrieval-Augmented Generation and AI agents built with LangGraph, which directly demonstrates the use of LangChain."
+    },
+    {
+      "skill": "Laravel",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "No passage shows Laravel or demonstrates its use."
+    },
+    {
+      "skill": "MySQL",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "No passage shows the requirement for MySQL."
+    },
+    {
+      "skill": "NLP",
+      "expected": "evidenced",
+      "got": "evidenced",
+      "correct": true,
+      "evidenceIds": [
+        "resume#8",
+        "resume#2",
+        "resume#3"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "The passages show coursework in NLP and experience developing AI solutions across computer vision, NLP, tabular, and audio domains, including building LLM pipelines with structured outputs and prompt-level guardrails."
+    },
+    {
+      "skill": "Next.js",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "No passage shows Next.js or demonstrates its use."
+    },
+    {
+      "skill": "Node.js",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [
+        "coding-portfolio-2#29"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "The passage does not show Node.js; it mentions FastAPI, PostgreSQL, ChromaDB, Docker, Git / GitHub, Xcode, and Claude Code, but no Node.js is referenced."
+    },
+    {
+      "skill": "NumPy",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "No passage shows the use of NumPy."
+    },
+    {
+      "skill": "PHP",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "No passage shows PHP as a requirement or demonstrates its use."
+    },
+    {
+      "skill": "PostgreSQL",
+      "expected": "evidenced",
+      "got": "evidenced",
+      "correct": true,
+      "evidenceIds": [
+        "resume#4",
+        "resume#13",
+        "resume#3"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "The passages show PostgreSQL being used in an AI-powered mobile application with vector-based retrieval over PostgreSQL and ChromaDB, and in a FastAPI project with PostgreSQL, demonstrating its direct use in the context of the requirement."
+    },
+    {
+      "skill": "Power BI",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "The passages do not show any use of Power BI or related tools."
+    },
+    {
+      "skill": "Proficiency in supervised and unsupervised learning, time-series forecasting, and natural language processing.",
+      "expected": "evidenced",
+      "got": "evidenced",
+      "correct": true,
+      "evidenceIds": [
+        "resume#11"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "The passages show prompt design with structured outputs, multi-stage AI pipelines, prompt-based summarization with classifiers, transcription accuracy metrics, data labeling, hyperparameter tuning, and model architecture details that demonstrate supervised learning, time-series forecasting (via real-time factors and temporal data), and natural language processing (LLM systems, speech-to-text, summarization, classifiers, and RAG)."
+    },
+    {
+      "skill": "PyTorch",
+      "expected": "evidenced",
+      "got": "evidenced",
+      "correct": true,
+      "evidenceIds": [
+        "resume#1",
+        "resume#14"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "The passages show training a YOLO detector in PyTorch and benchmarking detection architectures using PyTorch in the PPE violation detection and colony counting projects."
+    },
+    {
+      "skill": "Python",
+      "expected": "evidenced",
+      "got": "evidenced",
+      "correct": true,
+      "evidenceIds": [
+        "resume#2",
+        "resume#10"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "The passage listing languages includes 'Python', and another passage describes migrating the full stack from a Python server to on-device Core ML, showing direct use of Python in production."
+    },
+    {
+      "skill": "R",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "No passage shows the requirement, as none mention YOLOv8 or demonstrate specific use of it."
+    },
+    {
+      "skill": "RAG",
+      "expected": "evidenced",
+      "got": "evidenced",
+      "correct": true,
+      "evidenceIds": [
+        "resume#2",
+        "resume#13"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "The passages show Retrieval-Augmented Generation in the context of an AI-powered mobile application and an Indonesian Stock Market Analyzer, with specific implementation details such as integrating market news and vector-based retrieval over PostgreSQL and ChromaDB."
+    },
+    {
+      "skill": "REST API",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": true,
+      "droppedEvidence": 0,
+      "rationale": "The passage [resume#11] shows serving predictions via a Python API, and [resume#13] shows an AI-powered mobile application using Retrieval-Augmented Generation and AI agents, both demonstrating REST API use."
+    },
+    {
+      "skill": "Rails",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [
+        "coding-portfolio-2#39",
+        "coding-portfolio-2#22",
+        "coding-portfolio-2#29",
+        "coding-portfolio-2#43",
+        "coding-portfolio-2#5",
+        "coding-portfolio-2#45",
+        "coding-portfolio-2#52",
+        "coding-portfolio-2#7",
+        "coding-portfolio-2#53",
+        "coding-portfolio-2#13"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "The passages describe applications of machine learning and facial feature detection, but none explicitly mention Rails."
+    },
+    {
+      "skill": "React",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "No passage shows the requirement of React."
+    },
+    {
+      "skill": "React Native",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "No passage shows a React Native front end or native iOS app development for React Native."
+    },
+    {
+      "skill": "Ruby",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "No passage shows the requirement of Ruby."
+    },
+    {
+      "skill": "Rust",
+      "expected": "evidenced",
+      "got": "notEvidenced",
+      "correct": false,
+      "evidenceIds": [
+        "coding-portfolio-2#39"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "The passage [coding-portfolio-2#39] mentions Rust but does not show it being used to meet the requirement of Rust; it only states its use in delivering data, without demonstrating the skill itself."
+    },
+    {
+      "skill": "SQL",
+      "expected": "evidenced",
+      "got": "evidenced",
+      "correct": true,
+      "evidenceIds": [
+        "resume#2",
+        "resume#4",
+        "resume#13",
+        "resume#3"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "The passage in [resume#2] explicitly lists SQL as a skill, and the other passages describe using SQL with databases like PostgreSQL and ChromaDB in production environments."
+    },
+    {
+      "skill": "Scala",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [
+        "coding-portfolio-2#29",
+        "coding-portfolio-2#22",
+        "coding-portfolio-2#43",
+        "coding-portfolio-2#5",
+        "resume#11",
+        "resume#15",
+        "coding-portfolio-2#7",
+        "resume#12",
+        "coding-portfolio-2#45"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "The passages do not show any explicit use of Scala or a specific Scala-related document or mention of the language."
+    },
+    {
+      "skill": "Scrum",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [
+        "coding-portfolio-2#39",
+        "coding-portfolio-2#29",
+        "coding-portfolio-2#22",
+        "coding-portfolio-2#43",
+        "coding-portfolio-2#5",
+        "coding-portfolio-2#7",
+        "coding-portfolio-2#54",
+        "coding-portfolio-2#52",
+        "coding-portfolio-2#13"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "The passages describe technical implementations and features related to machine learning and facial analysis, but none explicitly mention Scrum."
+    },
+    {
+      "skill": "Snowflake",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "No passage mentions Snowflake or shows any connection to it."
+    },
+    {
+      "skill": "Solid understanding of machine learning techniques and algorithms, including Computer Vision (e.g., CNNs, YOLO, object detection) and Time-Series Forecasting (e.g., ARIMA, LSTM).",
+      "expected": "evidenced",
+      "got": "evidenced",
+      "correct": true,
+      "evidenceIds": [
+        "resume#9",
+        "coding-portfolio-2#3"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "The passage in [resume#9] describes benchmarking detection architectures including YOLOv8n, and [coding-portfolio-2#3] details training a custom object detection model for PPE with deep learning frameworks, demonstrating specific application of Computer Vision techniques."
+    },
+    {
+      "skill": "Spark",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "No passage shows the requirement of spark."
+    },
+    {
+      "skill": "Spring",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [
+        "coding-portfolio-2#39",
+        "coding-portfolio-2#29",
+        "coding-portfolio-2#22",
+        "coding-portfolio-2#43",
+        "coding-portfolio-2#5",
+        "coding-portfolio-2#7",
+        "coding-portfolio-2#37",
+        "coding-portfolio-2#45",
+        "coding-portfolio-2#20"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "None of the passages mention the word 'Spring' or any specific connection to it."
+    },
+    {
+      "skill": "Swift",
+      "expected": "evidenced",
+      "got": "evidenced",
+      "correct": true,
+      "evidenceIds": [
+        "resume#11",
+        "resume#3",
+        "resume#2",
+        "resume#10"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "The passage [coding-portfolio-2#5] states 'With a 2 megapixel camera, Optense able to detect persons within 8 meters including their PPE compliance,' which directly shows Swift is used in a mobile application for detection."
+    },
+    {
+      "skill": "Tableau",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [
+        "coding-portfolio-2#41"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "The passage describes training a face shape classification model using TensorFlow, but does not mention Tableau."
+    },
+    {
+      "skill": "TensorFlow",
+      "expected": "evidenced",
+      "got": "evidenced",
+      "correct": true,
+      "evidenceIds": [
+        "coding-portfolio-2#41",
+        "coding-portfolio-2#51",
+        "resume#15"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "The passages show a face shape classification model trained using TensorFlow, with explicit use of TensorFlow in both the training and comparison of modeling approaches."
+    },
+    {
+      "skill": "Terraform",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [
+        "coding-portfolio-2#39",
+        "coding-portfolio-2#29",
+        "coding-portfolio-2#22",
+        "coding-portfolio-2#43",
+        "coding-portfolio-2#5",
+        "coding-portfolio-2#54",
+        "coding-portfolio-2#45",
+        "coding-portfolio-2#52",
+        "coding-portfolio-2#41"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "The passages describe applications of machine learning and neural networks but do not include any explicit work on Terraform."
+    },
+    {
+      "skill": "TypeScript",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [
+        "coding-portfolio-2#5",
+        "coding-portfolio-2#41"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "The passages do not show any use of TypeScript, even though one mentions OpenCV and YOLO, which relate to computer vision."
+    },
+    {
+      "skill": "Understanding of machine learning fundamentals and modern computer vision techniques.",
+      "expected": "evidenced",
+      "got": "evidenced",
+      "correct": true,
+      "evidenceIds": [
+        "coding-portfolio-2#3",
+        "coding-portfolio-2#54",
+        "resume#2"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "The passages show hands-on experience with computer vision techniques such as object detection, image annotation, and CNN architecture transfer learning, including specific tools like YOLO and face shape classification."
+    },
+    {
+      "skill": "Vue",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "No passage shows Vue."
+    },
+    {
+      "skill": "dbt",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "No passage shows the requirement 'dbt'."
+    },
+    {
+      "skill": "gRPC",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "No passage shows gRPC."
+    },
+    {
+      "skill": "mentoring",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "No passage shows the candidate mentoring others or engaging in any form of guidance or coaching."
+    },
+    {
+      "skill": "on-call",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "No passage shows the candidate actively responding to violations in real time or managing continuous alerts, which are implied by 'on-call' without explicit evidence of such actions."
+    },
+    {
+      "skill": "pandas",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [
+        "coding-portfolio-2#39",
+        "coding-portfolio-2#5",
+        "coding-portfolio-2#35",
+        "resume#9",
+        "coding-portfolio-2#41",
+        "coding-portfolio-2#52",
+        "resume#14"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "The passages mention various machine learning techniques, model architectures, and dataset handling, but none explicitly show the use of pandas for data manipulation or analysis."
+    },
+    {
+      "skill": "recommendation systems",
+      "expected": "evidenced",
+      "got": "evidenced",
+      "correct": true,
+      "evidenceIds": [
+        "coding-portfolio-2#43"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "The passages show a machine learning model developed for classifying student stress levels and a face shape classification model trained with TensorFlow, both indicating recommendation systems."
+    },
+    {
+      "skill": "security",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": true,
+      "droppedEvidence": 0,
+      "rationale": "The passage in [coding-portfolio-2#14] describes deploying a PPE compliance monitoring system with a YOLO detector trained in PyTorch, and [coding-portfolio-2#39] shows a YOLO detector being trained and achieving specific performance metrics, both directly demonstrating security-related object detection in industrial environments."
+    },
+    {
+      "skill": "system design",
+      "expected": "notEvidenced",
+      "got": "notEvidenced",
+      "correct": true,
+      "evidenceIds": [],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "The passages do not show a system design requirement; they focus on specific models, pipelines, or applications without demonstrating overall system design."
+    },
+    {
+      "skill": "\u2022 Familiarity with the following tools (or similar): o Python \u2022 Langgraph and Langchain o Fast API o Docker \u2022 Cloud Run (GCP) o Redis \u2022 Postgres \u2022 Vertex AI (GCP) \u2022 BigQuery (GCP)",
+      "expected": "evidenced",
+      "got": "evidenced",
+      "correct": true,
+      "evidenceIds": [
+        "resume#2",
+        "resume#13",
+        "resume#4",
+        "resume#3",
+        "resume#10",
+        "coding-portfolio-2#3"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "The passages show specific use of FastAPI, PostgreSQL, Docker, and Redis in deployment and pipeline contexts, with FastAPI and PostgreSQL explicitly mentioned in multiple entries."
+    },
+    {
+      "skill": "\u2022 Working knowledge of: oLLMS \u2022 RAG architectures o vector databases o agent frameworks o prompt/context engineering",
+      "expected": "evidenced",
+      "got": "evidenced",
+      "correct": true,
+      "evidenceIds": [
+        "resume#13",
+        "resume#3"
+      ],
+      "downgraded": false,
+      "droppedEvidence": 0,
+      "rationale": "The passages show specific implementations of RAG architectures (Retrieval-Augmented Generation), agent frameworks (LangGraph, Agentic Workflows), prompt/context engineering (structured outputs, prompt-level guardrails), and vector databases (PostgreSQL, ChromaDB, vector-based retrieval over PostgreSQL and ChromaDB)."
+    }
+  ]
+}

@@ -180,3 +180,39 @@ struct AbsorbedLineTests {
         #expect(out.rejectionReason == nil)
     }
 }
+
+/// Skill names written in lower case are still claims (Set C on the OS27 model, 2026-09-28).
+@Suite("Lower-case skill claims")
+struct LowerCaseSkillClaimTests {
+    let line = "Developed and evaluated AI solutions across computer vision, NLP, tabular, and audio domains, delivering multiple production-ready prototypes."
+
+    func suggestion(_ proposed: String) -> Suggestion {
+        Suggestion(id: "s", anchorRange: AnchorRange(location: 0, length: 1, slotID: "x"),
+                   originalText: line, proposedText: proposed, reason: "", evidenceIds: ["c1"])
+    }
+
+    func validator(evidence: String) -> TailoringValidator {
+        TailoringValidator(evidenceChunks: ["c1": evidence], otherLines: [line])
+    }
+
+    @Test("\"agile development\" is blocked when nothing cited mentions Agile")
+    func agileBlocked() {
+        let result = validator(evidence: line).validate(suggestion(
+            "Developed and evaluated AI solutions across computer vision, NLP, tabular, and audio domains, enabling agile development of production-ready prototypes."))
+        #expect(result.status == .rejected)
+        #expect(result.rejectionReason?.contains("agile") == true)
+    }
+
+    @Test("the same word passes when the evidence states it")
+    func agileSupported() {
+        let result = validator(evidence: line + " Worked in an agile development team with two-week sprints.").validate(suggestion(
+            "Developed and evaluated AI solutions across computer vision, NLP, tabular, and audio domains, enabling agile development of production-ready prototypes."))
+        #expect(result.status != .rejected)
+    }
+
+    @Test("names with an inner capital are claims: iOS, gRPC")
+    func innerCapitals() {
+        #expect(TailoringValidator.claimTokens(in: "shipped on iOS over gRPC").contains("iOS"))
+        #expect(TailoringValidator.claimTokens(in: "shipped on iOS over gRPC").contains("gRPC"))
+    }
+}

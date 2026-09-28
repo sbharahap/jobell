@@ -122,6 +122,26 @@ public struct SkillVocabulary: Sendable {
         return terms
     }
 
+    /// Every skill term the text names, whatever its case: canonical names, aliases and the
+    /// narrower terms that count as evidence. Matched as whole words after stemming.
+    ///
+    /// Case matters because the tailoring validator used to find skills by capital letters, and
+    /// the OS27 model writes them in lower case mid-sentence: "enabling agile development" went
+    /// out to a resume whose documents never mention Agile (Set C, 2026-09-28).
+    public func termsMentioned(in text: String) -> [String] {
+        let haystack = " " + Self.normalizeKey(text) + " "
+        var found: [String] = []
+        for entry in entries {
+            for term in entry.evidenceTerms {
+                let key = Self.normalizeKey(term)
+                if !key.isEmpty, haystack.contains(" " + key + " "), !found.contains(term) {
+                    found.append(term)
+                }
+            }
+        }
+        return found
+    }
+
     static func normalizeKey(_ text: String) -> String {
         text.lowercased()
             .components(separatedBy: CharacterSet.alphanumerics.inverted)

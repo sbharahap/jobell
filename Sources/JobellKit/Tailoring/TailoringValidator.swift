@@ -60,8 +60,11 @@ public struct TailoringValidator: Sendable {
             return reject(suggestion, "the rewrite duplicates another line of the resume")
         }
 
+        let supportedKeys = " " + SkillVocabulary.normalizeKey(cited + "\n" + suggestion.originalText) + " "
         let addedClaims = Self.claimTokens(in: suggestion.proposedText)
             .filter { !supported.contains(Self.normalize($0)) }
+            + vocabulary.termsMentioned(in: suggestion.proposedText)
+            .filter { !supportedKeys.contains(" " + SkillVocabulary.normalizeKey($0) + " ") }
 
         guard addedClaims.isEmpty else {
             return reject(
@@ -92,7 +95,6 @@ public struct TailoringValidator: Sendable {
             )
         }
 
-        let supportedKeys = " " + SkillVocabulary.normalizeKey(cited + "\n" + suggestion.originalText) + " "
         let addedStanding = Self.qualitativeClaims(in: suggestion.proposedText)
             .filter { !supportedKeys.contains(" " + SkillVocabulary.normalizeKey($0) + " ") }
         guard addedStanding.isEmpty else {
@@ -162,6 +164,12 @@ public struct TailoringValidator: Sendable {
                 continue
             }
             if word.contains("+") || word.contains("#") {
+                tokens.append(word)
+                continue
+            }
+            // A capital after the first letter marks a product name however it starts: iOS,
+            // macOS, gRPC, NumPy. The first-letter rule above misses all of them.
+            if word.dropFirst().contains(where: \.isUppercase) {
                 tokens.append(word)
             }
         }

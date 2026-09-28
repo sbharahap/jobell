@@ -29,18 +29,29 @@ re-measured with your own documents in place.
 
 ## Measured so far
 
-On 50 job postings labeled by hand, read from screenshots, with the OS26 on-device model:
+On 50 job postings labeled by hand, read from screenshots, with the same prompts (`p16`) on both
+systems:
 
-| what | number |
-|---|---|
-| title | 0.783 |
-| company | 0.674 |
-| requirement bullets caught, names and points together | 0.845 |
-| skill judgements correct (Set B, 77 labeled) | 1.00 |
-| invented skills in offered resume rewrites (Set C, 15 postings) | 0 |
-| rewrites blocked by the validators, against 46 offered | 74 |
+| what | OS26 model | OS27 model |
+|---|---|---|
+| title | 0.783 | 0.696 |
+| company | 0.674 | 0.696 |
+| country | 0.609 | 0.783 |
+| requirement bullets caught, names and points together | 0.847 | 0.803 |
+| requirement precision, any section | 0.897 | 0.924 |
+| skill judgements correct (Set B, 77 labeled) | 1.00 | 0.948 |
+| skills claimed that the documents do not show (Set B) | 0 | 0 |
+| invented skills in offered resume rewrites (Set C, 15 postings) | 0 | 0 |
+| rewrites offered / blocked by the validators (Set C) | 46 / 74 | 19 / 101 |
+| median time per posting | 10.7 s | 14.4 s |
 
-macOS 27 and iOS 27 ship a much larger on-device model, so these are due to be measured again.
+The OS27 title drop is the system's OCR, not the language model: on macOS 27 the text recognizer
+misreads large headline type ("Data Scientist/Andlyst", "Python Machine Leorning Engineer") while
+reading body text correctly, and the model copies what it is given. Given the same screenshots as
+images, the OS27 model reads those titles correctly. The first OS27 Set C run also found one
+invented skill, "agile development", written in lower case where the validator only looked for
+capitals; the validator now reads every vocabulary term in any case, and the table shows the run
+after that fix.
 
 ## Requirements
 

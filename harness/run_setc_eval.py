@@ -54,7 +54,7 @@ def resume_lines():
     chunks = json.loads(CHUNKS.read_text(encoding="utf-8"))
     lines = []
     for chunk in chunks:
-        if not chunk["id"].startswith("resume"):
+        if "resume" not in chunk["id"].split("#")[0]:
             continue
         for raw in chunk["text"].split("\n"):
             line = raw.strip().lstrip("\u2022").strip()

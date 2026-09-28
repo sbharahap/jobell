@@ -99,6 +99,12 @@ extension SkillVocabulary {
               aliases: ["software development", "software engineer"],
               narrower: ["end-to-end pipeline", "microservices", "CI", "unit test"],
               related: ["pipeline", "deployment", "architecture", "production", "API", "system"]),
+        // Postings ask for these as often as for any tool, and they are written in lower case
+        // mid-sentence, where no capital letter marks them as a claim.
+        Entry(canonical: "Agile",
+              aliases: ["agile development", "agile methodology", "agile methodologies"],
+              narrower: ["Scrum", "Kanban", "sprint planning"],
+              related: ["sprint", "standup", "retrospective", "backlog"]),
         Entry(canonical: "Leadership",
               aliases: ["led a team", "team lead", "mentoring"],
               narrower: ["led", "mentored", "managed", "coordinated", "supervised a team"],
