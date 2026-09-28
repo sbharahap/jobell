@@ -162,7 +162,7 @@ public struct ResumeTailor: Sendable {
                 evidence: kept.map { (id: $0.chunkID, text: $0.text) }
             )
             do {
-                let session = LanguageModelSession(instructions: Prompts.resumeLine)
+                let session = ModelSessions.session(instructions: Prompts.resumeLine)
                 return try await session.respond(
                     to: prompt,
                     generating: ResumeLineDraft.self,

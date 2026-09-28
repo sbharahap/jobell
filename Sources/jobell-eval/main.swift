@@ -15,6 +15,8 @@ struct Output: Codable {
     var ocrMS: Int?
     var timings: JobExtractor.Timings?
     var promptVersion: String
+    /// Which model answered: the system model unless an experiment put another one behind it.
+    var model: String = ModelSessions.modelName
     /// Stages the safety system refused. Recorded per item so an eval run can separate a field
     /// the model got wrong from one it was never allowed to read (brief 7.3).
     var refusedStages: [String]?
@@ -35,6 +37,7 @@ func emit(_ output: Output) {
 }
 
 let args = CommandLine.arguments
+installLocalModelIfRequested()
 
 if args.count == 3, args[1] == "--eligibility-only" {
     let text = try String(contentsOfFile: args[2], encoding: .utf8)

@@ -267,7 +267,7 @@ public struct JobExtractor: Sendable {
     private func runIdentity(source: String) async throws -> JobIdentityDraft {
         let prompt = Prompts.postingPayload(source, lead: leadWithSentence)
         try await Self.assertFits("identity", Prompts.identity, prompt, JobIdentityDraft.generationSchema)
-        let session = LanguageModelSession(instructions: Prompts.identity)
+        let session = ModelSessions.session(instructions: Prompts.identity)
         return try await session.respond(
             to: prompt,
             generating: JobIdentityDraft.self,
@@ -278,7 +278,7 @@ public struct JobExtractor: Sendable {
     private func runEligibility(source: String) async throws -> JobEligibilityDraft {
         let prompt = Prompts.eligibilityPayload(source, lead: leadWithSentence)
         try await Self.assertFits("eligibility", Prompts.eligibility, prompt, JobEligibilityDraft.generationSchema)
-        let session = LanguageModelSession(instructions: Prompts.eligibility)
+        let session = ModelSessions.session(instructions: Prompts.eligibility)
         return try await session.respond(
             to: prompt,
             generating: JobEligibilityDraft.self,
@@ -289,7 +289,7 @@ public struct JobExtractor: Sendable {
     private func runRequirements(source: String) async throws -> JobRequirementsDraft {
         let prompt = Prompts.postingPayload(source, lead: leadWithSentence)
         try await Self.assertFits("requirements", Prompts.requirements, prompt, JobRequirementsDraft.generationSchema)
-        let session = LanguageModelSession(instructions: Prompts.requirements)
+        let session = ModelSessions.session(instructions: Prompts.requirements)
         return try await session.respond(
             to: prompt,
             generating: JobRequirementsDraft.self,
@@ -301,7 +301,7 @@ public struct JobExtractor: Sendable {
         let prompt = Prompts.postingPayload(source, lead: leadWithSentence)
         try await Self.assertFits("requirementPoints", Prompts.requirementPoints, prompt,
                                   JobRequirementPointsDraft.generationSchema)
-        let session = LanguageModelSession(instructions: Prompts.requirementPoints)
+        let session = ModelSessions.session(instructions: Prompts.requirementPoints)
         return try await session.respond(
             to: prompt,
             generating: JobRequirementPointsDraft.self,

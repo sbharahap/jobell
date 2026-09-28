@@ -123,7 +123,8 @@ public enum LanguageGate {
     /// Compares at the language-code level: the model lists regional variants such as en-Latn-US
     /// and en-Latn-GB, and a posting is not tied to either.
     static func modelSupports(_ code: String) -> Bool {
-        SystemLanguageModel.default.supportedLanguages.contains {
+        if let codes = ModelSessions.languageCodes { return codes.contains(code) }
+        return SystemLanguageModel.default.supportedLanguages.contains {
             $0.languageCode?.identifier == code
         }
     }

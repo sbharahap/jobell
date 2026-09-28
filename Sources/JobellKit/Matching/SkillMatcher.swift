@@ -145,7 +145,7 @@ public struct SkillMatcher: Sendable {
                 skill: skill, evidence: kept.map { (id: $0.chunkID, text: $0.text) }
             )
             do {
-                let session = LanguageModelSession(instructions: Prompts.skillJudgement)
+                let session = ModelSessions.session(instructions: Prompts.skillJudgement)
                 let draft = try await session.respond(
                     to: prompt,
                     generating: SkillJudgementDraft.self,
