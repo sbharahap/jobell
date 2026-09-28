@@ -1,0 +1,254 @@
+{
+  "set": "A",
+  "generatedAt": "2026-09-15T08:57:42.360315+00:00",
+  "promptVersion": "p16",
+  "counts": {
+    "labeled": 50,
+    "scored": 46,
+    "outOfScopeLanguage": 4,
+    "failed": 0,
+    "guardrailRefused": 0,
+    "guardrailRetriesRecovered": 2
+  },
+  "extractionPerField": {
+    "title": {
+      "metric": "exact match",
+      "score": 0.783,
+      "n": 46
+    },
+    "company": {
+      "metric": "exact match",
+      "score": 0.674,
+      "n": 46
+    },
+    "workplaceType": {
+      "metric": "exact match",
+      "score": 0.87,
+      "n": 46
+    },
+    "country": {
+      "metric": "exact match",
+      "score": 0.609,
+      "n": 46
+    },
+    "eligibility": {
+      "metric": "exact match",
+      "score": 0.283,
+      "n": 46
+    },
+    "employmentType": {
+      "metric": "exact match",
+      "score": 0.783,
+      "n": 46
+    },
+    "seniority": {
+      "metric": "exact match",
+      "score": 0.543,
+      "n": 46
+    },
+    "salaryMin": {
+      "metric": "exact match",
+      "score": 0.826,
+      "n": 46
+    },
+    "salaryMax": {
+      "metric": "exact match",
+      "score": 0.826,
+      "n": 46
+    },
+    "currency": {
+      "metric": "exact match",
+      "score": 0.804,
+      "n": 46
+    },
+    "salaryPeriod": {
+      "metric": "exact match",
+      "score": 0.739,
+      "n": 46
+    },
+    "applyDeadline": {
+      "metric": "exact match",
+      "score": 0.826,
+      "n": 46
+    },
+    "requiredSkills": {
+      "metric": "set F1",
+      "score": 0.131,
+      "n": 46
+    },
+    "preferredSkills": {
+      "metric": "set F1",
+      "score": 0.285,
+      "n": 46
+    },
+    "allSkills": {
+      "metric": "set F1, required and preferred combined",
+      "score": 0.143,
+      "n": 46
+    },
+    "required section precision": {
+      "metric": "share of extracted required items found in the labeled required text",
+      "score": 0.874,
+      "n": 46
+    },
+    "preferred section precision": {
+      "metric": "share of extracted preferred items found in the labeled preferred text",
+      "score": 0.697,
+      "n": 35
+    },
+    "any section precision": {
+      "metric": "share of extracted items found anywhere in the labeled requirement text",
+      "score": 0.897,
+      "n": 46
+    },
+    "bullet recall": {
+      "metric": "share of labeled requirement bullets that an extracted item came from",
+      "score": 0.583,
+      "n": 46
+    },
+    "points: required section precision": {
+      "metric": "share of required points found in the labeled required text",
+      "score": 0.829,
+      "n": 46
+    },
+    "points: preferred section precision": {
+      "metric": "share of preferred points found in the labeled preferred text",
+      "score": 0.725,
+      "n": 32
+    },
+    "points: bullet recall": {
+      "metric": "share of labeled requirement bullets that a point came from",
+      "score": 0.737,
+      "n": 46
+    },
+    "names + points: bullet recall": {
+      "metric": "share of labeled bullets caught by a name or a point",
+      "score": 0.847,
+      "n": 46
+    }
+  },
+  "skillLabelNote": "Skill labels in this set are requirement text, not skill names, so the three set F1 rows cannot be read: no extracted name can equal a sentence fragment. The section precision and bullet recall rows read the same labels as text and are the ones to use.",
+  "unscoredFields": {
+    "remoteScope": "Collected and shown in the UI, but excluded from metrics: it overlaps eligibility, which decides the outcome on its own. The rule in brief 4 still binds - never default to worldwide."
+  },
+  "extractedNotLabeled": {
+    "responsibilities": "Free-text sentences. Exact matching them against a hand-typed label measures paraphrasing and OCR noise, not extraction quality, and transcribing them for every posting would cost more typing than the whole rest of the form. Checked in code instead: every entry must be grounded in the posting, so an invented duty cannot reach resume tailoring. What actually measures its use is set C in phase 4.",
+    "eligibilitySignals": "Verbatim quotes. Checked in code: a quote absent from the posting is dropped before the user sees it, and a classification left without evidence is downgraded to unclear.",
+    "regionLabel": "Checked in code: a region label not found in the posting is discarded before it reaches the eligibility gate, because a fabricated region would filter out a job that is open."
+  },
+  "eligibility": {
+    "overall": {
+      "n": 46,
+      "accuracy": 0.283
+    },
+    "deceptiveCases": {
+      "n": 10,
+      "accuracy": 0.3
+    },
+    "straightforwardCases": {
+      "n": 36,
+      "accuracy": 0.278
+    },
+    "needsWorkAuthorizationRecall": {
+      "n": 2,
+      "recall": 0.5
+    },
+    "confusion": {
+      "needsWorkAuthorization -> needsWorkAuthorization": 1,
+      "needsWorkAuthorization -> unclear": 1,
+      "openWorldwide -> needsWorkAuthorization": 3,
+      "openWorldwide -> openWorldwide": 2,
+      "openWorldwide -> regionLocked": 1,
+      "openWorldwide -> worldwideWithConstraints": 4,
+      "regionLocked -> needsWorkAuthorization": 4,
+      "regionLocked -> regionLocked": 4,
+      "regionLocked -> unclear": 1,
+      "regionLocked -> worldwideWithConstraints": 1,
+      "unclear -> needsWorkAuthorization": 8,
+      "unclear -> openWorldwide": 1,
+      "unclear -> regionLocked": 5,
+      "unclear -> unclear": 6,
+      "unclear -> worldwideWithConstraints": 2,
+      "worldwideWithConstraints -> regionLocked": 2
+    }
+  },
+  "confidenceCalibration": {
+    "confirmed": {
+      "n": 199,
+      "correct": 122,
+      "accuracy": 0.613
+    },
+    "likely": {
+      "n": 111,
+      "correct": 85,
+      "accuracy": 0.766
+    },
+    "notFound": {
+      "n": 234,
+      "correct": 185,
+      "accuracy": 0.791
+    },
+    "unclear": {
+      "n": 8,
+      "correct": 2,
+      "accuracy": 0.25
+    }
+  },
+  "validatorDowngradeRate": {
+    "n": 46,
+    "downgraded": 7,
+    "rate": 0.152,
+    "examples": [
+      "needsWorkAuthorization -> unclear: no quoted signal was found in the posting",
+      "needsWorkAuthorization -> unclear: no quoted signal was found in the posting",
+      "needsWorkAuthorization -> unclear: no quoted signal was found in the posting",
+      "worldwideWithConstraints -> unclear: no quoted signal was a full sentence stating hiring reach",
+      "needsWorkAuthorization -> unclear: no quoted signal was found in the posting"
+    ]
+  },
+  "latencyMS": {
+    "identityMS": {
+      "p50": 1602,
+      "p95": 2637
+    },
+    "eligibilityMS": {
+      "p50": 1580,
+      "p95": 6636
+    },
+    "requirementsMS": {
+      "p50": 3631,
+      "p95": 11848
+    },
+    "pointsMS": {
+      "p50": 2916,
+      "p95": 6587
+    },
+    "totalMS": {
+      "p50": 10737,
+      "p95": 26515
+    },
+    "ocrMS": {
+      "p50": 832,
+      "p95": 1978
+    }
+  },
+  "failures": [],
+  "outOfScope": [
+    {
+      "itemID": "LOKER 5",
+      "error": "About 96% of this posting is written in Indonesian, and the on-device model does not read that language. It supports 23 languages and refuses anything else outright, so nothing could be extracted. An English posting, or the English version of this one, will work."
+    },
+    {
+      "itemID": "LOKER 6",
+      "error": "About 94% of this posting is written in Indonesian, and the on-device model does not read that language. It supports 23 languages and refuses anything else outright, so nothing could be extracted. An English posting, or the English version of this one, will work."
+    },
+    {
+      "itemID": "LOKER 7",
+      "error": "About 100% of this posting is written in Indonesian, and the on-device model does not read that language. It supports 23 languages and refuses anything else outright, so nothing could be extracted. An English posting, or the English version of this one, will work."
+    },
+    {
+      "itemID": "LOKER 8",
+      "error": "About 97% of this posting is written in Indonesian, and the on-device model does not read that language. It supports 23 languages and refuses anything else outright, so nothing could be extracted. An English posting, or the English version of this one, will work."
+    }
+  ]
+}

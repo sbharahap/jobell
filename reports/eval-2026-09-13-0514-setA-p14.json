@@ -1,0 +1,233 @@
+{
+  "set": "A",
+  "generatedAt": "2026-09-12T22:22:21.978602+00:00",
+  "promptVersion": "p14",
+  "counts": {
+    "labeled": 50,
+    "scored": 40,
+    "outOfScopeLanguage": 7,
+    "failed": 3,
+    "guardrailRefused": 0,
+    "guardrailRetriesRecovered": 2
+  },
+  "extractionPerField": {
+    "title": {
+      "metric": "exact match",
+      "score": 0.775,
+      "n": 40
+    },
+    "company": {
+      "metric": "exact match",
+      "score": 0.65,
+      "n": 40
+    },
+    "workplaceType": {
+      "metric": "exact match",
+      "score": 0.9,
+      "n": 40
+    },
+    "country": {
+      "metric": "exact match",
+      "score": 0.425,
+      "n": 40
+    },
+    "eligibility": {
+      "metric": "exact match",
+      "score": 0.325,
+      "n": 40
+    },
+    "employmentType": {
+      "metric": "exact match",
+      "score": 0.775,
+      "n": 40
+    },
+    "seniority": {
+      "metric": "exact match",
+      "score": 0.525,
+      "n": 40
+    },
+    "salaryMin": {
+      "metric": "exact match",
+      "score": 0.8,
+      "n": 40
+    },
+    "salaryMax": {
+      "metric": "exact match",
+      "score": 0.8,
+      "n": 40
+    },
+    "currency": {
+      "metric": "exact match",
+      "score": 0.8,
+      "n": 40
+    },
+    "salaryPeriod": {
+      "metric": "exact match",
+      "score": 0.7,
+      "n": 40
+    },
+    "applyDeadline": {
+      "metric": "exact match",
+      "score": 0.825,
+      "n": 40
+    },
+    "requiredSkills": {
+      "metric": "set F1",
+      "score": 0.132,
+      "n": 40
+    },
+    "preferredSkills": {
+      "metric": "set F1",
+      "score": 0.228,
+      "n": 40
+    },
+    "allSkills": {
+      "metric": "set F1, required and preferred combined",
+      "score": 0.152,
+      "n": 40
+    }
+  },
+  "unscoredFields": {
+    "remoteScope": "Collected and shown in the UI, but excluded from metrics: it overlaps eligibility, which decides the outcome on its own. The rule in brief 4 still binds - never default to worldwide."
+  },
+  "extractedNotLabeled": {
+    "responsibilities": "Free-text sentences. Exact matching them against a hand-typed label measures paraphrasing and OCR noise, not extraction quality, and transcribing them for every posting would cost more typing than the whole rest of the form. Checked in code instead: every entry must be grounded in the posting, so an invented duty cannot reach resume tailoring. What actually measures its use is set C in phase 4.",
+    "eligibilitySignals": "Verbatim quotes. Checked in code: a quote absent from the posting is dropped before the user sees it, and a classification left without evidence is downgraded to unclear.",
+    "regionLabel": "Checked in code: a region label not found in the posting is discarded before it reaches the eligibility gate, because a fabricated region would filter out a job that is open."
+  },
+  "eligibility": {
+    "overall": {
+      "n": 40,
+      "accuracy": 0.325
+    },
+    "deceptiveCases": {
+      "n": 6,
+      "accuracy": 0.5
+    },
+    "straightforwardCases": {
+      "n": 34,
+      "accuracy": 0.294
+    },
+    "needsWorkAuthorizationRecall": {
+      "n": 2,
+      "recall": 0.5
+    },
+    "confusion": {
+      "needsWorkAuthorization -> needsWorkAuthorization": 1,
+      "needsWorkAuthorization -> unclear": 1,
+      "openWorldwide -> needsWorkAuthorization": 3,
+      "openWorldwide -> openWorldwide": 2,
+      "openWorldwide -> worldwideWithConstraints": 4,
+      "regionLocked -> needsWorkAuthorization": 4,
+      "regionLocked -> regionLocked": 4,
+      "regionLocked -> unclear": 1,
+      "regionLocked -> worldwideWithConstraints": 1,
+      "unclear -> needsWorkAuthorization": 7,
+      "unclear -> openWorldwide": 1,
+      "unclear -> regionLocked": 1,
+      "unclear -> unclear": 6,
+      "unclear -> worldwideWithConstraints": 2,
+      "worldwideWithConstraints -> regionLocked": 2
+    }
+  },
+  "confidenceCalibration": {
+    "confirmed": {
+      "n": 172,
+      "correct": 99,
+      "accuracy": 0.576
+    },
+    "likely": {
+      "n": 97,
+      "correct": 74,
+      "accuracy": 0.763
+    },
+    "notFound": {
+      "n": 204,
+      "correct": 158,
+      "accuracy": 0.775
+    },
+    "unclear": {
+      "n": 7,
+      "correct": 1,
+      "accuracy": 0.143
+    }
+  },
+  "validatorDowngradeRate": {
+    "n": 40,
+    "downgraded": 7,
+    "rate": 0.175,
+    "examples": [
+      "needsWorkAuthorization -> unclear: no quoted signal was found in the posting",
+      "needsWorkAuthorization -> unclear: no quoted signal was found in the posting",
+      "needsWorkAuthorization -> unclear: no quoted signal was found in the posting",
+      "worldwideWithConstraints -> unclear: no quoted signal was a full sentence stating hiring reach",
+      "needsWorkAuthorization -> unclear: no quoted signal was found in the posting"
+    ]
+  },
+  "latencyMS": {
+    "identityMS": {
+      "p50": 1674,
+      "p95": 2524
+    },
+    "eligibilityMS": {
+      "p50": 1608,
+      "p95": 6612
+    },
+    "requirementsMS": {
+      "p50": 3900,
+      "p95": 6578
+    },
+    "totalMS": {
+      "p50": 7466,
+      "p95": 15009
+    },
+    "ocrMS": {
+      "p50": 919,
+      "p95": 1727
+    }
+  },
+  "failures": [
+    {
+      "itemID": "LOKER 15",
+      "error": "The model failed during requirements: exceededContextWindowSize(FoundationModels.LanguageModelSession.GenerationError.Context(debugDescription: \"Content contains 4090 tokens, which exceeds the maximum allowed context size of 4096.\", underlyingErrors: [Provided 4.090 tokens, but the maximum allowed is 4.096.], errorDescriptionOverride: nil))"
+    },
+    {
+      "itemID": "LOKER 3",
+      "error": "The on-device model refused this posting during identity as a language it does not read. The detector's best guess was Indonesian at 56% confidence, too unsure to refuse up front, and Indonesian is not one of the model's languages. An English version of the posting will work."
+    },
+    {
+      "itemID": "LOKER 38",
+      "error": "The model failed during requirements: exceededContextWindowSize(FoundationModels.LanguageModelSession.GenerationError.Context(debugDescription: \"Content contains 4091 tokens, which exceeds the maximum allowed context size of 4096.\", underlyingErrors: [Provided 4.091 tokens, but the maximum allowed is 4.096.], errorDescriptionOverride: nil))"
+    }
+  ],
+  "outOfScope": [
+    {
+      "itemID": "LOKER 10",
+      "error": "This posting appears to be written in Indonesian, and the on-device model does not read that language. It supports 23 languages and refuses anything else outright, so nothing could be extracted. Detection confidence 99%. An English posting, or the English version of this one, will work."
+    },
+    {
+      "itemID": "LOKER 4",
+      "error": "This posting appears to be written in Indonesian, and the on-device model does not read that language. It supports 23 languages and refuses anything else outright, so nothing could be extracted. Detection confidence 80%. An English posting, or the English version of this one, will work."
+    },
+    {
+      "itemID": "LOKER 5",
+      "error": "This posting appears to be written in Indonesian, and the on-device model does not read that language. It supports 23 languages and refuses anything else outright, so nothing could be extracted. Detection confidence 99%. An English posting, or the English version of this one, will work."
+    },
+    {
+      "itemID": "LOKER 6",
+      "error": "This posting appears to be written in Indonesian, and the on-device model does not read that language. It supports 23 languages and refuses anything else outright, so nothing could be extracted. Detection confidence 99%. An English posting, or the English version of this one, will work."
+    },
+    {
+      "itemID": "LOKER 7",
+      "error": "This posting appears to be written in Indonesian, and the on-device model does not read that language. It supports 23 languages and refuses anything else outright, so nothing could be extracted. Detection confidence 80%. An English posting, or the English version of this one, will work."
+    },
+    {
+      "itemID": "LOKER 8",
+      "error": "This posting appears to be written in Indonesian, and the on-device model does not read that language. It supports 23 languages and refuses anything else outright, so nothing could be extracted. Detection confidence 99%. An English posting, or the English version of this one, will work."
+    },
+    {
+      "itemID": "LOKER 9",
+      "error": "This posting appears to be written in Indonesian, and the on-device model does not read that language. It supports 23 languages and refuses anything else outright, so nothing could be extracted. Detection confidence 100%. An English posting, or the English version of this one, will work."
+    }
+  ]
+}
