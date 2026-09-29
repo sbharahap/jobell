@@ -211,11 +211,15 @@ struct PostingTab: View {
                 }
             }
             StepRow(number: 4, title: "Tailor your resume on your Mac",
-                    detail: "Send it to your Mac with AirDrop. Jobell on the Mac picks it up from Downloads with the analysis, so it is not read again.",
+                    detail: model.isTracked
+                        ? (SyncSetting.isRequested()
+                            ? "Synced to your Mac via iCloud. Open Jobell on your Mac to tailor your resume. You can also send via AirDrop below."
+                            : "Send it to your Mac with AirDrop. Jobell on the Mac picks it up from Downloads with the analysis, so it is not read again.")
+                        : "Track this posting to sync it to your Mac via iCloud, or send it with AirDrop below.",
                     done: false) {
                 if let file = model.postingFile(id: model.openPostingID) {
                     ShareLink(item: file, preview: SharePreview(file.transfer.fileName)) {
-                        Text("Send")
+                        Text("Send via AirDrop")
                     }
                     .buttonStyle(.bordered)
                 }

@@ -19,14 +19,16 @@ public enum SyncSetting {
         defaults.bool(forKey: key)
     }
 
-    /// Carries the setting over from the app group used when this app was called JobFit, so the
-    /// rename does not quietly turn sync off.
+    /// Carries the setting over from the app group used when this app was called JobFit, or defaults
+    /// to true so that iCloud sync is enabled for the user's devices.
     public static func importLegacySettingIfUnset(in defaults: UserDefaults = sharedDefaults) {
-        guard defaults.object(forKey: key) == nil,
-              let previous = UserDefaults(suiteName: KnowledgeStore.previousAppGroupIdentifier),
-              previous.object(forKey: key) != nil
-        else { return }
-        defaults.set(previous.bool(forKey: key), forKey: key)
+        guard defaults.object(forKey: key) == nil else { return }
+        if let previous = UserDefaults(suiteName: KnowledgeStore.previousAppGroupIdentifier),
+           previous.object(forKey: key) != nil {
+            defaults.set(previous.bool(forKey: key), forKey: key)
+        } else {
+            defaults.set(true, forKey: key)
+        }
     }
 
     public static func setRequested(_ on: Bool, in defaults: UserDefaults = sharedDefaults) {

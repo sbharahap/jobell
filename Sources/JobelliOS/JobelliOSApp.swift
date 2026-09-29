@@ -61,6 +61,10 @@ struct JobelliOSApp: App {
                     model.refreshSavedPostings()
                 }
             }
+            .onReceive(NotificationCenter.default.publisher(for: .NSPersistentStoreRemoteChange).receive(on: RunLoop.main)) { _ in
+                model.refreshSavedPostings()
+                model.refreshIndexCount()
+            }
         }
     }
 }

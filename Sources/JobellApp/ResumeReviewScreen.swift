@@ -231,9 +231,15 @@ private struct PostingsSidebar: View {
     private var syncNote: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top, spacing: 8) {
-                Image(systemName: "iphone.and.arrow.forward")
-                    .foregroundStyle(Theme.brand)
-                Text("From your iPhone: tap Send in step 4 of a posting and choose this Mac under AirDrop. It appears here by itself.")
+                if SyncSetting.isRequested() {
+                    Image(systemName: "icloud.fill")
+                        .foregroundStyle(Theme.brand)
+                    Text("Postings tracked on your iPhone sync here automatically with iCloud. You can also send via AirDrop.")
+                } else {
+                    Image(systemName: "iphone.and.arrow.forward")
+                        .foregroundStyle(Theme.brand)
+                    Text("From your iPhone: tap Send in step 4 of a posting and choose this Mac under AirDrop. It appears here by itself.")
+                }
             }
             if let problem = model.syncProblem {
                 HStack(alignment: .top, spacing: 8) {
