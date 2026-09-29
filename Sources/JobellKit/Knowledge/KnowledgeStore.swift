@@ -33,12 +33,33 @@ public final class KnowledgeStore {
         // The widget runs in its own process and cannot see the app's container, so the store
         // lives in the shared group when one is available (brief 17). Falling back to
         // Application Support keeps the command line tools working outside the app.
-        let base = FileManager.default
-            .containerURL(forSecurityApplicationGroupIdentifier: appGroupIdentifier)
-            .map { $0.appendingPathComponent("Library/Application Support/Jobell", isDirectory: true) }
-            ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-                .appendingPathComponent("Jobell", isDirectory: true)
-        try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+        let groupBase = FileManager.default
+            .containerURL(forSecurityApplicationGroupIdentifier: appGroupIdentifier)?
+            .appendingPathComponent("Library/Application Support/Jobell", isDirectory: true)
+
+        let appSupportBase = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Jobell", isDirectory: true)
+
+        let isGroupAccessible: Bool = {
+            guard let groupBase else { return false }
+            let probe = groupBase.appendingPathComponent(".access-check")
+            do {
+                try FileManager.default.createDirectory(at: groupBase, withIntermediateDirectories: true)
+                try Data().write(to: probe)
+                try FileManager.default.removeItem(at: probe)
+                return true
+            } catch {
+                return false
+            }
+        }()
+
+        let base: URL
+        if isGroupAccessible, let groupBase {
+            base = groupBase
+        } else {
+            try? FileManager.default.createDirectory(at: appSupportBase, withIntermediateDirectories: true)
+            base = appSupportBase
+        }
         return base.appendingPathComponent("knowledge.store")
     }
 

@@ -74,8 +74,15 @@ public enum Prompts {
     ///   with that line elsewhere, or any English sentence first, was accepted. Leading every
     ///   payload with it read all four, but changed answers on postings that never needed it:
     ///   on the same 42, point recall fell 0.735 to 0.706, LOKER 34's points collapsing into
-    ///   skill names. On refusal only, those 42 keep p15's answers exactly.
-    public static let version = "p16"
+    /// - p17 tunes tailoring instructions for Apple Foundation Models in OS27. The newer on-device
+    ///   model frequently added posting technologies not in evidence ("aligned with AWS"),
+    ///   substituted whole projects from evidence instead of editing the bullet (failing subject
+    ///   retention), folded other resume bullets in, or inserted bracketed chunk IDs directly into
+    ///   the proposed text. Explicit rules prevent inserting citations into proposedText, mandate
+    ///   preserving the line's subject and format (keeping skill lists as skill lists), forbid
+    ///   borrowing requirements from the posting that the candidate does not have, and forbid
+    ///   unsupported standing words.
+    public static let version = "p17"
 
     static let payloadLead = "Below is the text of a job posting, captured from a web page or a screenshot, including whatever the page showed around it."
 
@@ -214,14 +221,26 @@ public enum Prompts {
     candidate's own documents.
 
     Rules:
-    - Use only facts already in the original line or in the passages. Never add a technology,
-    a number, a duration or an achievement that is not there.
-    - You may reorder, re-emphasise, and change wording. Leading with what the posting cares
+    - proposedText must contain only the resume line text itself. Never put passage IDs, \
+    brackets, or citations (like [id]) inside proposedText. Record passage IDs only in evidenceIds.
+    - Keep the exact subject, action, and format of the original line. If the line is a list of \
+    skills, keep it as a list of skills; if it describes a specific project or role, keep that same \
+    project or role. Never replace this line with another project or line from the candidate's history.
+    - Never copy or add technologies, tools, or requirements from the posting that are not already \
+    in the original line or provided passages. Never say "aligned with", "knowledge of", or mention a \
+    technology the candidate's line and provided passages do not explicitly state.
+    - Use only technologies, tools, numbers, and facts that are literally present in THE RESUME LINE \
+    AS IT STANDS or in the provided PASSAGES. Do not mention technologies or achievements from memory \
+    that are not in the provided passages.
+    - Do not add standing, buzzwords, or scale claims (such as "expert", "scalable", "efficient", \
+    "optimized", "production-ready", "real-time") unless the original line or provided passages \
+    already state that exact word.
+    - You may reorder, re-emphasise, and tighten wording. Leading with what the posting cares \
     about is the point of the exercise.
-    - Keep it one line, about the same length. A resume bullet is not a paragraph.
-    - Cite the id of every passage a fact came from, copied exactly as given.
-    - If the line already suits the posting and nothing useful can be changed, return it
-    unchanged and say so in the reason.
+    - Keep it one line, about the same length as the original line.
+    - Cite the id of every passage a fact came from in evidenceIds, copied exactly as given.
+    - If the line already suits the posting, or if the candidate's provided passages do not show \
+    the requested skills for this line, return the original line unchanged.
     """
 
     static func resumeLinePayload(
