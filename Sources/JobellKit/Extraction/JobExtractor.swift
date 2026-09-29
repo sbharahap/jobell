@@ -92,7 +92,7 @@ public struct JobExtractor: Sendable {
     /// refused a posting as a language it does not handle (p16).
     private var leadWithSentence = false
 
-    public func extract(from rawText: String) async throws -> Result {
+    public func extract(from rawText: String, images: [URL] = []) async throws -> Result {
         let source = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard source.count >= Self.minimumUsableCharacters else {
             throw ExtractionError.inputTooShort(source.count)
@@ -112,32 +112,46 @@ public struct JobExtractor: Sendable {
         }
 
         do {
-            return try await runStages(source: source, detection: assessment.detection)
+            return try await runStages(source: source, images: images, detection: assessment.detection)
         } catch ExtractionError.modelRefusedLanguage {
             // First, the same text with an English sentence before it (p16). Nothing is lost.
             var retrying = self
             retrying.leadWithSentence = true
             do {
-                return try await retrying.runStages(source: source, detection: assessment.detection)
+                return try await retrying.runStages(source: source, images: images, detection: assessment.detection)
             } catch ExtractionError.modelRefusedLanguage where !assessment.unsupportedLines.isEmpty {
-                return try await retrying.withoutUnreadableLines(source, assessment)
+                return try await retrying.withoutUnreadableLines(source, assessment, images: images)
             }
         }
+    }
+
+    /// Reads screenshots through OCR for grounding while passing images directly to the model for identity (OS27 hybrid).
+    public func extract(from images: [URL]) async throws -> Result {
+        let source = try await ScreenshotOCR.recognizeText(at: images)
+        return try await extract(from: source, images: images)
     }
 
     /// Last resort: mostly readable text the model refused even with the lead sentence. Line
     /// detection misreads proper nouns, so doing this up front would have cost postings their
     /// titles and locations for no reason when the model accepts the whole.
-    private func withoutUnreadableLines(_ source: String, _ assessment: LanguageGate.Assessment) async throws -> Result {
+    private func withoutUnreadableLines(
+        _ source: String,
+        _ assessment: LanguageGate.Assessment,
+        images: [URL] = []
+    ) async throws -> Result {
         let reduced = LanguageGate.removing(assessment.unsupportedLines, from: source)
-        let result = try await runStages(source: reduced, detection: assessment.detection)
+        let result = try await runStages(source: reduced, images: images, detection: assessment.detection)
         var extraction = result.extraction
         extraction.omittedLines = assessment.unsupportedLines
         extraction.omittedLanguage = assessment.mainUnsupportedLanguage
         return Result(extraction: extraction, timings: result.timings, refusedStages: result.refusedStages)
     }
 
-    private func runStages(source: String, detection: LanguageGate.Detection) async throws -> Result {
+    private func runStages(
+        source: String,
+        images: [URL] = [],
+        detection: LanguageGate.Detection
+    ) async throws -> Result {
         var timings = Timings()
         var retries = 0
         var refused: [String] = []
@@ -151,9 +165,20 @@ public struct JobExtractor: Sendable {
         // Only a refusal of all three is fatal, because then there is genuinely nothing to show.
         let identity = try await runStage("identity", refused: &refused, retries: &retries,
                                           detection: detection, into: &timings.identityMS) {
-            PostingWindows.mergeIdentity(try await PostingWindows.run(source) {
-                try await self.runIdentity(source: $0)
-            })
+            if !images.isEmpty {
+                do {
+                    return try await self.runIdentity(source: source, images: images)
+                } catch {
+                    // Fall back to text windows if image reading fails
+                    return PostingWindows.mergeIdentity(try await PostingWindows.run(source) {
+                        try await self.runIdentity(source: $0)
+                    })
+                }
+            } else {
+                return PostingWindows.mergeIdentity(try await PostingWindows.run(source) {
+                    try await self.runIdentity(source: $0)
+                })
+            }
         }
         let eligibility = try await runStage("eligibility", refused: &refused, retries: &retries,
                                              detection: detection, into: &timings.eligibilityMS) {
@@ -264,15 +289,31 @@ public struct JobExtractor: Sendable {
     /// The generative profile belongs to drafting, which is a later phase (brief 2.1).
     private static let extractionOptions = GenerationOptions(temperature: 0.0)
 
-    private func runIdentity(source: String) async throws -> JobIdentityDraft {
-        let prompt = Prompts.postingPayload(source, lead: leadWithSentence)
-        try await Self.assertFits("identity", Prompts.identity, prompt, JobIdentityDraft.generationSchema)
-        let session = ModelSessions.session(instructions: Prompts.identity)
-        return try await session.respond(
-            to: prompt,
-            generating: JobIdentityDraft.self,
-            options: Self.extractionOptions
-        ).content
+    private func runIdentity(source: String, images: [URL] = []) async throws -> JobIdentityDraft {
+        if #available(macOS 27.0, iOS 27.0, *), !images.isEmpty {
+            var parts: [Prompt] = [
+                Prompt("Below is the job posting captured from screenshot(s). Report what it literally says:\n")
+            ]
+            for url in images {
+                parts.append(Prompt(Attachment(imageURL: url)))
+            }
+            let prompt = Prompt(parts)
+            let session = ModelSessions.session(instructions: Prompts.identity)
+            return try await session.respond(
+                to: prompt,
+                generating: JobIdentityDraft.self,
+                options: Self.extractionOptions
+            ).content
+        } else {
+            let prompt = Prompts.postingPayload(source, lead: leadWithSentence)
+            try await Self.assertFits("identity", Prompts.identity, prompt, JobIdentityDraft.generationSchema)
+            let session = ModelSessions.session(instructions: Prompts.identity)
+            return try await session.respond(
+                to: prompt,
+                generating: JobIdentityDraft.self,
+                options: Self.extractionOptions
+            ).content
+        }
     }
 
     private func runEligibility(source: String) async throws -> JobEligibilityDraft {

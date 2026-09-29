@@ -46,6 +46,7 @@ final class ReviewModel {
     /// so re-analysing the same posting updates one row instead of adding another.
     var postingText: String = ""
     var postingKind = "paste"
+    var postingImageURLs: [URL] = []
     /// What analysis found. nil until a posting has been analysed.
     var extraction: JobExtraction?
     var postingMessage: String?
@@ -79,6 +80,7 @@ final class ReviewModel {
     func load(_ posting: FeedPosting) {
         postingText = posting.postingText
         postingKind = "feed:\(posting.source.rawValue)"
+        postingImageURLs = []
         feedSource = posting
         extraction = nil
         lastResult = nil
@@ -327,7 +329,8 @@ final class ReviewModel {
         log.info("analyse: start, \(source.count, privacy: .public) chars")
         do {
             let started = Date()
-            let result = try await JobExtractor().extract(from: source)
+            let images = postingKind == "screenshot" ? postingImageURLs : []
+            let result = try await JobExtractor().extract(from: source, images: images)
             log.info("analyse: done in \(Date().timeIntervalSince(started), format: .fixed(precision: 1))s")
             apply(result)
             // Kept so the share sheet can hand exactly this result to the app.
@@ -709,6 +712,7 @@ final class ReviewModel {
     func readPosting(fromScreenshots urls: [URL]) async {
         stage = .working("Reading the screenshots")
         do {
+            postingImageURLs = urls
             postingText = try await ScreenshotOCR.recognizeText(at: urls)
             postingKind = "screenshot"
             postingMessage = "Read \(urls.count) image\(urls.count == 1 ? "" : "s"). Check the text before analysing."

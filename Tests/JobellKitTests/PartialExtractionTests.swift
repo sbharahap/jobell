@@ -98,6 +98,14 @@ struct LanguageFailureMessageTests {
         #expect(message.contains("Croatian"))
         #expect(message.contains("does not read that language"))
     }
+
+    @Test("an empty image list falls back cleanly to text-only extraction")
+    func emptyImagesUsesText() async throws {
+        let extractor = JobExtractor()
+        await #expect(throws: ExtractionError.self) {
+            _ = try await extractor.extract(from: "Too short", images: [])
+        }
+    }
 }
 
 /// Seen on the user's iPhone: "The on-device model is unavailable: modelNotReady".

@@ -595,7 +595,8 @@ default:
 }
 
 do {
-    let result = try await JobExtractor().extract(from: source)
+    let images = mode == "--image" ? paths.map { URL(fileURLWithPath: $0) } : []
+    let result = try await JobExtractor().extract(from: source, images: images)
     emit(Output(
         itemID: itemID, ok: true, error: nil,
         sourceCharacters: source.count, ocrMS: ocrMS, timings: result.timings,
