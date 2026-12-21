@@ -175,10 +175,51 @@ public struct ResumePDFRenderer: Sendable {
             out.addAttributes([
                 linkURLKey: link.url,
                 kCTForegroundColorAttributeName as NSAttributedString.Key:
-                    CGColor(red: 0.13, green: 0.32, blue: 0.60, alpha: 1),
+                    CGColor(red: 0.00, green: 0.42, blue: 0.96, alpha: 1),
+                kCTUnderlineStyleAttributeName as NSAttributedString.Key:
+                    CTUnderlineStyle.single.rawValue,
             ], range: range)
         }
         return out
+    }
+
+    /// Partitions contact lines into balanced lines so nothing overflows the page margin.
+    public static func contactLinesPartitioned(_ lines: [String]) -> [[String]] {
+        guard !lines.isEmpty else { return [] }
+        let singleJoined = lines.joined(separator: "  \u{00B7}  ")
+        if singleJoined.count <= 75 {
+            return [lines]
+        }
+        var line1: [String] = []
+        var line2: [String] = []
+        for item in lines {
+            let lower = item.lowercased()
+            if item.contains("@") || lower.contains("linkedin") || lower.contains("github") || lower.hasPrefix("http") {
+                line2.append(item)
+            } else {
+                line1.append(item)
+            }
+        }
+        if line1.isEmpty { return [line2] }
+        if line2.isEmpty { return [line1] }
+        return [line1, line2]
+    }
+
+    static func contactLineWithLinks(_ items: [String]) -> (String, [ResumeDocument.Link]) {
+        let lineText = items.joined(separator: "  \u{00B7}  ")
+        var links: [ResumeDocument.Link] = []
+        for item in items {
+            let trimmed = item.trimmingCharacters(in: .whitespaces)
+            if trimmed.contains("@") {
+                links.append(ResumeDocument.Link(label: trimmed, url: "mailto:\(trimmed)"))
+            } else if trimmed.lowercased().contains("linkedin.com") || trimmed.lowercased().contains("github.com") {
+                let target = trimmed.hasPrefix("http") ? trimmed : "https://\(trimmed)"
+                links.append(ResumeDocument.Link(label: trimmed, url: target))
+            } else if trimmed.hasPrefix("http://") || trimmed.hasPrefix("https://") {
+                links.append(ResumeDocument.Link(label: trimmed, url: trimmed))
+            }
+        }
+        return (lineText, links)
     }
 
     static func attributedResume(_ document: ResumeDocument, style: Style) -> NSAttributedString {
@@ -201,11 +242,22 @@ public struct ResumePDFRenderer: Sendable {
         ]))
 
         if !document.contactLines.isEmpty {
-            // One line, separated by a middle dot: contact details on separate lines waste the
-            // vertical space the two-page limit needs.
-            append(document.contactLines.joined(separator: "  \u{00B7}  "),
-                   font: font(style.bodySize * 0.92),
-                   paragraph: paragraphStyle(leading: leading, spacingBefore: 2))
+            let partitions = contactLinesPartitioned(document.contactLines)
+            for (idx, lineItems) in partitions.enumerated() {
+                let (lineText, lineLinks) = contactLineWithLinks(lineItems)
+                let pStyle = paragraphStyle(
+                    leading: leading * 0.95,
+                    spacingBefore: idx == 0 ? 2 : 1.5
+                )
+                out.append(decorated(
+                    lineText,
+                    links: lineLinks,
+                    font: font(style.bodySize * 0.92),
+                    paragraph: pStyle,
+                    style: style,
+                    newline: true
+                ))
+            }
         }
 
         for section in document.sections {
@@ -213,6 +265,8 @@ public struct ResumePDFRenderer: Sendable {
                 string: section.title.uppercased() + "\n",
                 attributes: [
                     kCTFontAttributeName as NSAttributedString.Key: font(style.bodySize * 0.94, bold: true),
+                    kCTForegroundColorAttributeName as NSAttributedString.Key:
+                        CGColor(red: 0.00, green: 0.42, blue: 0.96, alpha: 1),
                     kCTParagraphStyleAttributeName as NSAttributedString.Key:
                         paragraphStyle(leading: leading * 1.05, spacingBefore: style.sectionSpacing),
                     // Letterspacing is what separates a heading from bold body text at this size.
@@ -339,9 +393,8 @@ public struct ResumePDFRenderer: Sendable {
         context.saveGState()
         // Darker and thicker than the first attempt, which was a 0.5pt line at 28% grey and
         // effectively invisible on screen, and set further below the baseline so it reads as a
-        // rule under the heading rather than an underline touching it.
-        context.setStrokeColor(CGColor(gray: 0.45, alpha: 1))
-        context.setLineWidth(0.7)
+        context.setStrokeColor(CGColor(red: 0.00, green: 0.42, blue: 0.96, alpha: 0.40))
+        context.setLineWidth(0.8)
         for (index, line) in lines.enumerated() {
             let range = CTLineGetStringRange(line)
             guard range.length > 0, range.location < attributed.length else { continue }

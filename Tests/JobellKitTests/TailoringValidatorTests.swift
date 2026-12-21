@@ -1032,7 +1032,7 @@ struct BuiltInTemplateTests {
     @Test("links become href commands")
     func links() {
         let tex = BuiltInLaTeXTemplate.document(from: resume)
-        #expect(tex.contains("\\href{https://example.com/a}{(More Info)}"))
+        #expect(tex.contains("\\href{https://example.com/a}{\\underline{(More Info)}}"))
     }
 
     @Test("dates are pushed to the right margin by the template, not by hand")

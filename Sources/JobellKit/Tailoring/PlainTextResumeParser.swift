@@ -24,15 +24,32 @@ public struct PlainTextResumeParser: Sendable {
         var result = parse(text)
         guard !links.isEmpty else { return result }
 
+        var remainingLinks = links
         var document = result.document
         for sectionIndex in document.sections.indices {
             for blockIndex in document.sections[sectionIndex].blocks.indices {
                 guard case .entry(var entry) = document.sections[sectionIndex].blocks[blockIndex]
                 else { continue }
-                entry.headingLinks = links.filter { entry.heading.contains($0.label) }
+                var entryLinks: [ResumeDocument.Link] = []
+                for (linkIndex, link) in remainingLinks.enumerated() {
+                    if entry.heading.contains(link.label) {
+                        entryLinks.append(link)
+                        remainingLinks.remove(at: linkIndex)
+                        break
+                    }
+                }
+                entry.headingLinks = entryLinks.isEmpty ? links.filter { entry.heading.contains($0.label) } : entryLinks
                 for bulletIndex in entry.bullets.indices {
-                    let text = entry.bullets[bulletIndex].text
-                    entry.bullets[bulletIndex].links = links.filter { text.contains($0.label) }
+                    let bulletText = entry.bullets[bulletIndex].text
+                    var bulletLinks: [ResumeDocument.Link] = []
+                    for (linkIndex, link) in remainingLinks.enumerated() {
+                        if bulletText.contains(link.label) {
+                            bulletLinks.append(link)
+                            remainingLinks.remove(at: linkIndex)
+                            break
+                        }
+                    }
+                    entry.bullets[bulletIndex].links = bulletLinks.isEmpty ? links.filter { bulletText.contains($0.label) } : bulletLinks
                 }
                 document.sections[sectionIndex].blocks[blockIndex] = .entry(entry)
             }

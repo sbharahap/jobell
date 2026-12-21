@@ -20,8 +20,14 @@ public enum BuiltInLaTeXTemplate {
         var out = preamble
         out += "\n\\begin{document}\n"
         out += header(resume)
-        for section in resume.sections {
-            out += sectionBody(section)
+        let pages = ResumePaginator.paginate(resume)
+        for (pageIndex, page) in pages.enumerated() {
+            if pageIndex > 0 {
+                out += "\n\\newpage\n"
+            }
+            for section in page.sections {
+                out += sectionBody(title: section.title, isContinuation: section.isContinuation, blocks: section.blocks)
+            }
         }
         out += "\n\\end{document}\n"
         return out
@@ -37,7 +43,9 @@ public enum BuiltInLaTeXTemplate {
     \\usepackage{enumitem}
     \\usepackage{titlesec}
     \\usepackage{xcolor}
-    \\usepackage[hidelinks]{hyperref}
+    \\definecolor{brandblue}{RGB}{0, 107, 245}
+    \\definecolor{ruleblue}{RGB}{153, 196, 251}
+    \\usepackage[colorlinks=true,urlcolor=brandblue,linkcolor=brandblue]{hyperref}
     \\usepackage{helvet}
     \\renewcommand{\\familydefault}{\\sfdefault}
 
@@ -48,8 +56,8 @@ public enum BuiltInLaTeXTemplate {
     \\setlength{\\parindent}{0pt}
     \\setlength{\\parskip}{2pt}
 
-    % Section headings: letterspaced small caps with a rule, matching the on-screen preview.
-    \\titleformat{\\section}{\\normalsize\\bfseries}{}{0em}{\\MakeUppercase}[\\titlerule]
+    % Section headings: brand blue uppercase with a soft blue rule, matching the on-screen preview.
+    \\titleformat{\\section}{\\normalsize\\bfseries\\color{brandblue}}{}{0em}{\\MakeUppercase}[\\color{ruleblue}\\titlerule]
     \\titlespacing{\\section}{0pt}{8pt}{4pt}
 
     \\setlist[itemize]{leftmargin=1.1em,itemsep=1pt,parsep=0pt,topsep=2pt,label=\\textbullet}
@@ -62,17 +70,36 @@ public enum BuiltInLaTeXTemplate {
     static func header(_ resume: ResumeDocument) -> String {
         var out = "{\\LARGE\\bfseries \(escape(resume.name))}\\par\n"
         if !resume.contactLines.isEmpty {
-            // Thin spaces around the separator: without them the phone number ran straight
-            // into the dot.
-            let joined = resume.contactLines.map(escape).joined(separator: "~~$\\cdot$~~")
-            out += "\\vspace{2pt}\n{\\small \(joined)}\\par\n"
+            let partitions = ResumePDFRenderer.contactLinesPartitioned(resume.contactLines)
+            for (index, part) in partitions.enumerated() {
+                let joined = part.map(contactItemWithLink).joined(separator: "~~$\\cdot$~~")
+                let vspace = index == 0 ? "2pt" : "1.5pt"
+                out += "\\vspace{\(vspace)}\n{\\small \(joined)}\\par\n"
+            }
         }
         return out
     }
 
-    static func sectionBody(_ section: ResumeDocument.Section) -> String {
-        var out = "\n\\section*{\(escape(section.title))}\n"
-        for block in section.blocks {
+    static func contactItemWithLink(_ item: String) -> String {
+        let trimmed = item.trimmingCharacters(in: .whitespaces)
+        if trimmed.contains("@") && !trimmed.contains("://") {
+            return "\\href{mailto:\(trimmed)}{\\underline{\(escape(trimmed))}}"
+        } else if trimmed.hasPrefix("linkedin.com") || trimmed.contains("linkedin.com") {
+            let url = trimmed.hasPrefix("http") ? trimmed : "https://\(trimmed)"
+            return "\\href{\(url)}{\\underline{\(escape(trimmed))}}"
+        } else if trimmed.hasPrefix("github.com") || trimmed.contains("github.com") {
+            let url = trimmed.hasPrefix("http") ? trimmed : "https://\(trimmed)"
+            return "\\href{\(url)}{\\underline{\(escape(trimmed))}}"
+        } else if trimmed.hasPrefix("http://") || trimmed.hasPrefix("https://") {
+            return "\\href{\(trimmed)}{\\underline{\(escape(trimmed))}}"
+        }
+        return escape(trimmed)
+    }
+
+    static func sectionBody(title: String, isContinuation: Bool = false, blocks: [ResumeDocument.Block]) -> String {
+        let titleText = isContinuation ? "\(title) (CONTINUED)" : title
+        var out = "\n\\section*{\(escape(titleText))}\n"
+        for block in blocks {
             switch block {
             case .paragraph(let text):
                 out += escape(text) + "\\par\n"
@@ -83,13 +110,16 @@ public enum BuiltInLaTeXTemplate {
                 out += "\\textbf{\(escape(label)):} \(escape(value))\\par\n"
 
             case .entry(let entry):
-                let heading = withLinks(entry.heading, entry.headingLinks)
-                if let dates = entry.dates {
-                    out += "\\vspace{3pt}\\entry{\(heading)}{\(escape(dates))}\n"
-                } else {
-                    out += "\\vspace{3pt}\\entryplain{\(heading)}\n"
+                let hasHeading = !entry.heading.trimmingCharacters(in: .whitespaces).isEmpty || entry.dates != nil
+                if hasHeading {
+                    let heading = withLinks(entry.heading, entry.headingLinks)
+                    if let dates = entry.dates {
+                        out += "\\vspace{3pt}\\entry{\(heading)}{\(escape(dates))}\n"
+                    } else {
+                        out += "\\vspace{3pt}\\entryplain{\(heading)}\n"
+                    }
                 }
-                if let subheading = entry.subheading {
+                if let subheading = entry.subheading, !subheading.isEmpty {
                     out += "{\\small \(escape(subheading))}\\par\n"
                 }
                 if !entry.bullets.isEmpty {
@@ -104,15 +134,16 @@ public enum BuiltInLaTeXTemplate {
         return out
     }
 
-    /// Escapes the line, then turns each link label back into an `\href`. Done in this order so
-    /// a url containing a percent or an underscore is not mangled by the text escaper, and so
-    /// the label is matched against text that has already been escaped the same way.
+    /// Escapes the line, then turns each link label back into an `\href` with `\underline`.
     static func withLinks(_ text: String, _ links: [ResumeDocument.Link]) -> String {
         var out = escape(text)
+        var appliedLabels: Set<String> = []
         for link in links {
             let escapedLabel = escape(link.label)
+            if appliedLabels.contains(escapedLabel) { continue }
             guard let range = out.range(of: escapedLabel) else { continue }
-            out.replaceSubrange(range, with: "\\href{\(escapeURL(link.url))}{\(escapedLabel)}")
+            out.replaceSubrange(range, with: "\\href{\(escapeURL(link.url))}{\\underline{\(escapedLabel)}}")
+            appliedLabels.insert(escapedLabel)
         }
         return out
     }
