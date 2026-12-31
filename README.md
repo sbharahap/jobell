@@ -19,7 +19,7 @@ Personal documents never leave the device. The only network calls are to public 
 boards, each one behind a prompt that names the host. iCloud sync is optional and off by default;
 a posting can also travel from the iPhone to the Mac by AirDrop.
 
-Portfolio case study: [sbharahap.my.id](https://sbharahap.my.id) / [Apple & Vision Portfolio](https://sbharahap.my.id/applevision)
+Portfolio case study: [Jobell on sbharahap.my.id](https://sbharahap.my.id/#project-jobell) / [Apple & Vision Portfolio](https://sbharahap.my.id/applevision#project-jobell)
 
 ## Screenshots
 
