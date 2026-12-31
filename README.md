@@ -19,6 +19,34 @@ Personal documents never leave the device. The only network calls are to public 
 boards, each one behind a prompt that names the host. iCloud sync is optional and off by default;
 a posting can also travel from the iPhone to the Mac by AirDrop.
 
+Portfolio case study: [sbharahap.my.id](https://sbharahap.my.id) / [Apple & Vision Portfolio](https://sbharahap.my.id/applevision)
+
+## Screenshots
+
+![Jobell macOS workspace for local documents and tracked postings](docs/assets/jobell_mac.jpg)
+
+![Jobell macOS human-centered review screen with source citations and approve/reject controls](docs/assets/jobell_mac_2.jpg)
+
+<p align="center">
+  <img src="docs/assets/jobell_analysis.jpg" alt="iPhone posting analysis checking requirements against local files" width="32%">
+  <img src="docs/assets/jobell_widget.jpg" alt="Interactive iOS Home Screen widget powered by App Intents" width="32%">
+  <img src="docs/assets/jobell_docs.jpg" alt="Offline local document storage on iOS" width="32%">
+</p>
+
+## Pipeline overview
+
+```mermaid
+flowchart LR
+    IN["Screenshot / Link / Text"] --> OCR["Vision OCR & Language Check"]
+    OCR --> EXT["Apple Foundation Models Extraction"]
+    DOCS["Local Resume & Portfolio Files"] --> IDX["Token-Aware Chunking + BM25 & NLContextualEmbedding"]
+    EXT --> RET["Hybrid Retrieval (0.7 Semantic / 0.3 BM25)"]
+    IDX --> RET
+    RET --> VAL["Deterministic EvidenceValidator"]
+    VAL --> REV["Mac Human-in-the-Loop Review"]
+    REV --> EXP["LaTeX Slot Substitution or Core Text PDF"]
+```
+
 ## What is not in this repository
 
 Jobell is built around its author's own resume and portfolio, and those are not here: no
